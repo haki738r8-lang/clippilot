@@ -59,7 +59,7 @@ function renderAccount(provider) {
   if (!state.configured[provider]) {
     stateEl.textContent = 'Nicht eingerichtet';
     stateEl.className = 'acc-state';
-    body.innerHTML = `<span class="meta">Trage die API-Zugangsdaten in <code>.env</code> ein (siehe README).</span>`;
+    body.innerHTML = `<span class="meta">Zugangsdaten fehlen noch (Umgebungsvariablen beim Hoster, siehe README).</span>`;
     actions.innerHTML = '';
     return;
   }

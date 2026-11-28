@@ -35,6 +35,16 @@ app.use(
   }),
 );
 if (BASE_URL.startsWith('https')) app.set('trust proxy', 1);
+// TikTok-Domainprüfung: Dateiname und Inhalt kommen aus den Umgebungsvariablen
+app.get('/:file', (req, res, next) => {
+  const { TIKTOK_VERIFY_FILE, TIKTOK_VERIFY_CONTENT } = process.env;
+  if (TIKTOK_VERIFY_FILE && TIKTOK_VERIFY_CONTENT && req.params.file === TIKTOK_VERIFY_FILE.trim()) {
+    return res.type('text/plain').send(TIKTOK_VERIFY_CONTENT.trim());
+  }
+  next();
+});
+app.get('/terms', (_req, res) => res.redirect('/terms.html'));
+app.get('/privacy', (_req, res) => res.redirect('/privacy.html'));
 app.use(express.static(path.join(__dirname, 'public')));
 
 const configured = {
