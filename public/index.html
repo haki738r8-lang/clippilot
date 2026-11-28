@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ClipPilot</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">▶</span> ClipPilot</div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-view="publish">Veröffentlichen</button>
+      <button class="tab" data-view="tools">Creator-Tools</button>
+      <button class="tab" data-view="history">Verlauf</button>
+    </nav>
+  </header>
+
+  <main>
+    <div id="toast" class="toast" hidden></div>
+
+    <!-- Konten -->
+    <section class="accounts">
+      <article class="account" id="acc-youtube">
+        <div class="acc-head">
+          <span class="pill yt">YouTube</span>
+          <span class="acc-state">Nicht verbunden</span>
+        </div>
+        <div class="acc-body"></div>
+        <div class="acc-actions">
+          <a class="btn primary" href="/auth/youtube">Mit YouTube verbinden</a>
+        </div>
+      </article>
+      <article class="account" id="acc-tiktok">
+        <div class="acc-head">
+          <span class="pill tt">TikTok</span>
+          <span class="acc-state">Nicht verbunden</span>
+        </div>
+        <div class="acc-body"></div>
+        <div class="acc-actions">
+          <a class="btn primary" href="/auth/tiktok">Mit TikTok verbinden</a>
+        </div>
+      </article>
+    </section>
+
+    <!-- Veröffentlichen -->
+    <section class="view" id="view-publish">
+      <form id="publish-form" class="grid">
+        <div class="card">
+          <h2>1. Video</h2>
+          <label class="drop" id="drop">
+            <input type="file" name="video" id="video" accept="video/*" hidden />
+            <div class="drop-text" id="drop-text">
+              <strong>Video hierher ziehen</strong><br />oder klicken zum Auswählen (MP4, MOV, WebM)
+            </div>
+            <video id="preview" controls hidden></video>
+          </label>
+          <p class="meta" id="file-meta"></p>
+        </div>
+
+        <div class="card">
+          <h2>2. Details</h2>
+          <label>Titel <span class="count" id="title-count">0/100</span>
+            <input name="title" id="title" maxlength="100" placeholder="Ein starker, neugierig machender Titel" />
+          </label>
+          <div class="score">
+            <div class="score-bar"><span id="score-fill"></span></div>
+            <span id="score-label">Titel-Score: –</span>
+          </div>
+          <ul class="tips" id="title-tips"></ul>
+
+          <label>Beschreibung
+            <textarea name="description" id="description" rows="5" placeholder="Worum geht es? Links, Kapitel, Call-to-Action …"></textarea>
+          </label>
+          <label>Tags (YouTube, mit Komma getrennt)
+            <input name="tags" id="tags" placeholder="tutorial, kochen, schnell" />
+          </label>
+          <label>Hashtags (TikTok-Caption)
+            <input name="hashtags" id="hashtags" placeholder="#fyp #kochen" />
+          </label>
+        </div>
+
+        <div class="card">
+          <h2>3. Plattformen</h2>
+          <label class="check"><input type="checkbox" name="platforms" value="youtube" id="pf-youtube" /> YouTube</label>
+          <fieldset class="opts" id="yt-opts">
+            <legend>YouTube-Optionen</legend>
+            <label>Sichtbarkeit
+              <select name="privacy">
+                <option value="private">Privat</option>
+                <option value="unlisted">Nicht gelistet</option>
+                <option value="public">Öffentlich</option>
+              </select>
+            </label>
+            <label>Kategorie
+              <select name="categoryId">
+                <option value="22">Menschen &amp; Blogs</option>
+                <option value="24">Unterhaltung</option>
+                <option value="27">Bildung</option>
+                <option value="20">Gaming</option>
+                <option value="10">Musik</option>
+                <option value="26">Praktische Tipps &amp; Styling</option>
+                <option value="28">Wissenschaft &amp; Technik</option>
+                <option value="17">Sport</option>
+                <option value="23">Comedy</option>
+              </select>
+            </label>
+            <label class="check"><input type="checkbox" name="madeForKids" value="true" /> Speziell für Kinder</label>
+          </fieldset>
+
+          <label class="check"><input type="checkbox" name="platforms" value="tiktok" id="pf-tiktok" /> TikTok</label>
+          <fieldset class="opts" id="tt-opts">
+            <legend>TikTok-Optionen</legend>
+            <label>Wer kann das Video sehen?
+              <select name="tiktokPrivacy" id="tt-privacy">
+                <option value="" disabled selected>Bitte auswählen</option>
+              </select>
+            </label>
+            <label class="check"><input type="checkbox" name="allowComments" value="true" checked /> Kommentare erlauben</label>
+            <label class="check"><input type="checkbox" name="allowDuet" value="true" checked /> Duett erlauben</label>
+            <label class="check"><input type="checkbox" name="allowStitch" value="true" checked /> Stitch erlauben</label>
+            <p class="hint">Mit dem Veröffentlichen stimmst du der
+              <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a> von TikTok zu.
+              Nach dem Upload kann es einige Minuten dauern, bis das Video im Profil erscheint.</p>
+          </fieldset>
+
+          <button class="btn primary big" type="submit" id="submit">Jetzt veröffentlichen</button>
+          <div class="progress" id="progress" hidden>
+            <div class="progress-bar"><span id="progress-fill"></span></div>
+            <span id="progress-label">Lade hoch …</span>
+          </div>
+          <div id="results"></div>
+        </div>
+      </form>
+    </section>
+
+    <!-- Creator-Tools -->
+    <section class="view" id="view-tools" hidden>
+      <div class="grid">
+        <div class="card">
+          <h2>Hashtag- &amp; Tag-Generator</h2>
+          <label>Thema / Keywords
+            <input id="kw" placeholder="z. B. veganes Frühstück schnell" />
+          </label>
+          <button class="btn" id="gen-tags" type="button">Vorschläge erzeugen</button>
+          <div class="chips" id="tag-out"></div>
+          <div class="row">
+            <button class="btn ghost" id="use-tags" type="button">In Formular übernehmen</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Titel-Ideen</h2>
+          <label>Worum geht's?
+            <input id="topic" placeholder="z. B. Pasta in 10 Minuten" />
+          </label>
+          <button class="btn" id="gen-titles" type="button">Ideen erzeugen</button>
+          <ol class="ideas" id="title-ideas"></ol>
+        </div>
+
+        <div class="card">
+          <h2>Beste Posting-Zeiten</h2>
+          <p class="meta">Erfahrungswerte für den deutschsprachigen Raum (Ortszeit). Teste immer selbst – deine eigenen Analytics sind am aussagekräftigsten.</p>
+          <table class="times">
+            <thead><tr><th>Plattform</th><th>Werktags</th><th>Wochenende</th></tr></thead>
+            <tbody>
+              <tr><td>YouTube (lang)</td><td>15–18 Uhr</td><td>10–13 Uhr</td></tr>
+              <tr><td>YouTube Shorts</td><td>12–14 &amp; 19–21 Uhr</td><td>11–14 Uhr</td></tr>
+              <tr><td>TikTok</td><td>7–9 &amp; 19–22 Uhr</td><td>10–12 &amp; 19–22 Uhr</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h2>Format-Check</h2>
+          <ul class="checklist">
+            <li><b>TikTok:</b> 9:16 hochkant, 1080×1920, max. 10 Min. (abhängig vom Konto), MP4/MOV/WebM</li>
+            <li><b>YouTube Shorts:</b> 9:16 bzw. quadratisch, bis 3 Min.</li>
+            <li><b>YouTube:</b> 16:9, mind. 1080p, Titel ≤ 100 Zeichen, Beschreibung ≤ 5000</li>
+            <li><b>Hook:</b> Die ersten 2 Sekunden entscheiden – Kernaussage sofort zeigen</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Verlauf -->
+    <section class="view" id="view-history" hidden>
+      <div class="card">
+        <div class="row between">
+          <h2>Veröffentlichungen</h2>
+          <button class="btn ghost" id="clear-history" type="button">Verlauf löschen</button>
+        </div>
+        <table class="history">
+          <thead><tr><th>Datum</th><th>Titel</th><th>Plattform</th><th>Status</th></tr></thead>
+          <tbody id="history-body"></tbody>
+        </table>
+        <p class="meta" id="history-empty">Noch nichts veröffentlicht.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">ClipPilot · Uploads laufen direkt über die offiziellen APIs von YouTube und TikTok.</footer>
+  <script src="app.js"></script>
+</body>
+</html>
