@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">KI-Bot</string>
+    <string name="service_description">Erlaubt dem KI-Bot, den Bildschirm zu sehen und für dich zu tippen, zu wischen und Text einzugeben. Der Bot arbeitet nur, wenn du in der App einen Auftrag startest.</string>
+</resources>

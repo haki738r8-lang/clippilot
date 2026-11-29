@@ -1,0 +1,51 @@
+name: KI-Bot APK bauen
+
+on:
+  push:
+    paths:
+      - "ki-bot-app/**"
+      - ".github/workflows/ki-bot-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ki-bot-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: APK bauen
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: APK umbenennen
+        run: cp app/build/outputs/apk/debug/app-debug.apk KI-Bot.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KI-Bot-APK
+          path: ki-bot-app/KI-Bot.apk
+
+      - name: Als Download veröffentlichen (Release "ki-bot-neueste")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ki-bot-neueste --yes --cleanup-tag || true
+          gh release create ki-bot-neueste KI-Bot.apk \
+            --title "KI-Bot (neueste Version)" \
+            --notes "APK herunterladen, auf dem Android-Handy öffnen und installieren. Anleitung: ki-bot-app/README.md" \
+            --prerelease \
+            --target "${{ github.sha }}"
