@@ -66,6 +66,7 @@ async function jsonFetch(url, opts = {}) {
     const msg = data?.error?.message || data?.error_description || data?.error?.code || data?.raw || res.statusText;
     const err = new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
     err.status = res.status;
+    err.code = data?.error?.code;
     throw err;
   }
   return { data, res };
@@ -285,7 +286,9 @@ async function ttApi(req, endpoint, body) {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json; charset=UTF-8' },
     body: JSON.stringify(body ?? {}),
   });
-  if (data.error && data.error.code !== 'ok') throw new Error(`TikTok: ${data.error.message || data.error.code}`);
+  if (data.error && data.error.code !== 'ok') {
+    throw Object.assign(new Error(`TikTok: ${data.error.message || data.error.code}`), { code: data.error.code });
+  }
   return data.data;
 }
 
@@ -350,6 +353,21 @@ async function uploadToTikTok(req, file, meta) {
   return { publish_id: init.publish_id };
 }
 
+const TIKTOK_ERRORS = {
+  unaudited_client_can_only_post_to_private_accounts:
+    'Deine TikTok-App ist noch nicht von TikTok geprüft. Bis dahin geht nur „Nur ich“ als Sichtbarkeit, und dein TikTok-Konto muss auf „Privat“ stehen.',
+  privacy_level_option_mismatch: 'Diese Sichtbarkeit ist für dein Konto nicht erlaubt. Wähle eine andere.',
+  spam_risk_too_many_posts: 'TikTok erlaubt heute keine weiteren Posts über die API. Versuch es morgen wieder.',
+  spam_risk_user_banned_from_posting: 'Dein TikTok-Konto darf gerade nicht posten.',
+  reached_active_user_cap: 'Das Tageslimit dieser TikTok-App ist erreicht. Versuch es später.',
+  access_token_invalid: 'Die TikTok-Anmeldung ist abgelaufen. Bitte TikTok neu verbinden.',
+  scope_not_authorized: 'TikTok hat nicht alle Berechtigungen erhalten. Bitte TikTok trennen und neu verbinden (alle Haken setzen).',
+};
+function friendlyError(platform, e) {
+  if (platform === 'tiktok' && TIKTOK_ERRORS[e.code]) return TIKTOK_ERRORS[e.code];
+  return e.code ? `${e.message} (${e.code})` : e.message;
+}
+
 // ---------- API ----------
 app.get('/api/status', async (req, res) => {
   const out = { configured, youtube: null, tiktok: null };
@@ -398,7 +416,7 @@ app.post('/api/publish', upload.single('video'), async (req, res) => {
       if (p === 'tiktok') results.tiktok = { ok: true, ...(await uploadToTikTok(req, file, meta)) };
     } catch (e) {
       console.error(`${p}-Upload fehlgeschlagen:`, e.message);
-      results[p] = { ok: false, error: e.message };
+      results[p] = { ok: false, error: friendlyError(p, e) };
     }
   }
   fs.unlink(file.path, () => {});
