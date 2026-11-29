@@ -111,6 +111,14 @@
           <label class="check"><input type="checkbox" name="platforms" value="tiktok" id="pf-tiktok" /> TikTok</label>
           <fieldset class="opts" id="tt-opts">
             <legend>TikTok-Optionen</legend>
+            <label>Wie soll das Video zu TikTok?
+              <select name="tiktokMode" id="tt-mode">
+                <option value="draft" selected>Als Entwurf ins TikTok-Postfach (du postest es in der App öffentlich)</option>
+                <option value="direct">Direkt posten (erst nach TikTok-Freigabe öffentlich möglich)</option>
+              </select>
+            </label>
+            <p class="hint" id="tt-draft-hint">Du bekommst in der TikTok-App eine Benachrichtigung. Tippe darauf, füge Musik oder Effekte hinzu und poste das Video ganz normal.</p>
+            <div id="tt-direct-opts" hidden>
             <label>Wer kann das Video sehen?
               <select name="tiktokPrivacy" id="tt-privacy">
                 <option value="" disabled selected>Bitte auswählen</option>
@@ -119,6 +127,7 @@
             <label class="check"><input type="checkbox" name="allowComments" value="true" checked /> Kommentare erlauben</label>
             <label class="check"><input type="checkbox" name="allowDuet" value="true" checked /> Duett erlauben</label>
             <label class="check"><input type="checkbox" name="allowStitch" value="true" checked /> Stitch erlauben</label>
+            </div>
             <p class="hint">Mit dem Veröffentlichen stimmst du der
               <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a> von TikTok zu.
               Nach dem Upload kann es einige Minuten dauern, bis das Video im Profil erscheint.</p>

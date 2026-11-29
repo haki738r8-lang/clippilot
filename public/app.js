@@ -118,6 +118,14 @@ document.addEventListener('click', async (e) => {
   loadStatus();
 });
 
+function syncTikTokMode() {
+  const direct = $('#tt-mode').value === 'direct';
+  $('#tt-direct-opts').hidden = !direct;
+  $('#tt-draft-hint').hidden = direct;
+}
+$('#tt-mode').addEventListener('change', syncTikTokMode);
+syncTikTokMode();
+
 function syncOptions() {
   $('#yt-opts').classList.toggle('show', $('#pf-youtube').checked);
   $('#tt-opts').classList.toggle('show', $('#pf-tiktok').checked);
@@ -190,11 +198,11 @@ $('#publish-form').addEventListener('submit', (e) => {
   const platforms = $$('input[name=platforms]:checked').map((x) => x.value);
   if (!selectedFile) return toast('Bitte zuerst ein Video auswählen.');
   if (!platforms.length) return toast('Bitte mindestens eine verbundene Plattform auswählen.');
-  if (platforms.includes('tiktok') && !$('#tt-privacy').value) return toast('Bitte bei TikTok auswählen, wer das Video sehen kann.');
+  if (platforms.includes('tiktok') && $('#tt-mode').value === 'direct' && !$('#tt-privacy').value) return toast('Bitte bei TikTok auswählen, wer das Video sehen kann.');
 
   const fd = new FormData();
   fd.append('video', selectedFile);
-  for (const name of ['title', 'description', 'tags', 'hashtags', 'privacy', 'categoryId', 'tiktokPrivacy']) {
+  for (const name of ['title', 'description', 'tags', 'hashtags', 'privacy', 'categoryId', 'tiktokPrivacy', 'tiktokMode']) {
     fd.append(name, form.elements[name].value);
   }
   for (const name of ['madeForKids', 'allowComments', 'allowDuet', 'allowStitch']) {
@@ -246,7 +254,9 @@ function showResults(results, title) {
       div.innerHTML = `<b>YouTube:</b> Hochgeladen ✓ <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a>`;
       addHistory({ title, platform: name, status: 'Hochgeladen', url: r.url });
     } else {
-      div.innerHTML = `<b>TikTok:</b> Upload übergeben ✓ <span class="tt-status">Verarbeitung läuft …</span>`;
+      div.innerHTML = r.mode === 'draft'
+        ? `<b>TikTok:</b> Entwurf gesendet ✓ <span class="tt-status">Verarbeitung läuft …</span><br><span class="meta">Öffne gleich die TikTok-App: Du bekommst eine Benachrichtigung, über die du das Video bearbeiten und posten kannst.</span>`
+        : `<b>TikTok:</b> Upload übergeben ✓ <span class="tt-status">Verarbeitung läuft …</span>`;
       const entry = addHistory({ title, platform: name, status: 'Verarbeitung' });
       pollTikTok(r.publish_id, div.querySelector('.tt-status'), entry.id);
     }
@@ -257,7 +267,7 @@ function showResults(results, title) {
 const TT_STATUS = {
   PROCESSING_UPLOAD: 'Wird hochgeladen …',
   PROCESSING_DOWNLOAD: 'Wird verarbeitet …',
-  SEND_TO_USER_INBOX: 'In deinem TikTok-Postfach',
+  SEND_TO_USER_INBOX: 'Im TikTok-Postfach angekommen ✓ – jetzt in der TikTok-App posten',
   PUBLISH_COMPLETE: 'Veröffentlicht ✓',
   FAILED: 'Fehlgeschlagen',
 };

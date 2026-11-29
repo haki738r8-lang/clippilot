@@ -318,16 +318,21 @@ function tiktokChunks(size) {
 async function uploadToTikTok(req, file, meta) {
   const { chunk_size, total_chunk_count } = tiktokChunks(file.size);
   const caption = [meta.title, meta.hashtags].filter(Boolean).join(' ').slice(0, 2200);
-  const init = await ttApi(req, '/post/publish/video/init/', {
-    post_info: {
-      title: caption,
-      privacy_level: meta.tiktokPrivacy || 'SELF_ONLY',
-      disable_comment: !meta.allowComments,
-      disable_duet: !meta.allowDuet,
-      disable_stitch: !meta.allowStitch,
-    },
-    source_info: { source: 'FILE_UPLOAD', video_size: file.size, chunk_size, total_chunk_count },
-  });
+  const source_info = { source: 'FILE_UPLOAD', video_size: file.size, chunk_size, total_chunk_count };
+  const draft = meta.tiktokMode !== 'direct';
+  // Entwurf: landet im TikTok-Postfach, der Nutzer postet selbst (auch öffentlich, ohne App-Prüfung).
+  const init = draft
+    ? await ttApi(req, '/post/publish/inbox/video/init/', { source_info })
+    : await ttApi(req, '/post/publish/video/init/', {
+        post_info: {
+          title: caption,
+          privacy_level: meta.tiktokPrivacy || 'SELF_ONLY',
+          disable_comment: !meta.allowComments,
+          disable_duet: !meta.allowDuet,
+          disable_stitch: !meta.allowStitch,
+        },
+        source_info,
+      });
 
   const fd = await fs.promises.open(file.path, 'r');
   try {
@@ -350,7 +355,7 @@ async function uploadToTikTok(req, file, meta) {
   } finally {
     await fd.close();
   }
-  return { publish_id: init.publish_id };
+  return { publish_id: init.publish_id, mode: draft ? 'draft' : 'direct' };
 }
 
 const TIKTOK_ERRORS = {
@@ -404,6 +409,7 @@ app.post('/api/publish', upload.single('video'), async (req, res) => {
     madeForKids: b.madeForKids === 'true',
     categoryId: b.categoryId,
     tiktokPrivacy: b.tiktokPrivacy,
+    tiktokMode: b.tiktokMode === 'direct' ? 'direct' : 'draft',
     allowComments: b.allowComments !== 'false',
     allowDuet: b.allowDuet !== 'false',
     allowStitch: b.allowStitch !== 'false',
