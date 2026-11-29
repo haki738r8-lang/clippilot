@@ -35,12 +35,16 @@ app.use(
   }),
 );
 if (BASE_URL.startsWith('https')) app.set('trust proxy', 1);
-// TikTok-Domainprüfung: Dateiname und Inhalt kommen aus den Umgebungsvariablen
+// TikTok-Domainprüfung: /tiktok<TOKEN>.txt -> "tiktok-developers-site-verification=<TOKEN>"
+// Optional überschreibbar mit TIKTOK_VERIFY_FILE / TIKTOK_VERIFY_CONTENT.
 app.get('/:file', (req, res, next) => {
   const { TIKTOK_VERIFY_FILE, TIKTOK_VERIFY_CONTENT } = process.env;
-  if (TIKTOK_VERIFY_FILE && TIKTOK_VERIFY_CONTENT && req.params.file === TIKTOK_VERIFY_FILE.trim()) {
+  const file = req.params.file;
+  if (TIKTOK_VERIFY_FILE && TIKTOK_VERIFY_CONTENT && file === TIKTOK_VERIFY_FILE.trim()) {
     return res.type('text/plain').send(TIKTOK_VERIFY_CONTENT.trim());
   }
+  const m = /^tiktok([A-Za-z0-9]{16,64})\.txt$/.exec(file);
+  if (m) return res.type('text/plain').send(`tiktok-developers-site-verification=${m[1]}`);
   next();
 });
 app.get('/terms', (_req, res) => res.redirect('/terms.html'));
