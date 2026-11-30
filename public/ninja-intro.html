@@ -1,0 +1,401 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ninja-Intro 3D</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Kaushan+Script&family=Zen+Kaku+Gothic+New:wght@500;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: ein Logo-Intro für Videos, laut und knapp
+   IDEA Sumi-e-Tusche auf Papier, die ein Ninja mit dem Katana zerschneidet
+   PICTURE die 3D-Bühne selbst: 16:9-Player mit Kinobalken, frei drehbar
+   COLOUR Papierweiß, Tuscheschwarz, Hanko-Rot #d7261e
+   TYPE Zen Kaku Gothic New 900 + 500, Kaushan Script nur fürs Logo
+   LAYOUT Titel oben, Player volle Breite, darunter Transport, Optionen, Szenenleiste */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0d);--ink:light-dark(#111113,#f1f0ee);--mute:light-dark(#5d5d63,#a3a3aa);--line:light-dark(#dcdce0,#2a2a30);--panel:light-dark(#f4f4f6,#16161a);--red:#d7261e}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+.band{max-width:1240px;margin:0 auto;padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 32px;margin-bottom:18px}
+h1{font-weight:900;font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0}
+h1 .seal{display:inline-grid;place-items:center;width:.95em;height:.95em;background:var(--red);color:#fff;border-radius:6px;font-size:.62em;vertical-align:.12em;margin-left:.25em}
+.lede{max-width:58ch;margin:0;color:var(--mute)}
+.stage{position:relative;aspect-ratio:16/9;background:#000;border-radius:6px;overflow:hidden;touch-action:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hint{position:absolute;left:12px;bottom:10px;color:#fff;background:rgba(0,0,0,.55);padding:4px 10px;border-radius:4px;font-size:13px;pointer-events:none}
+.err{position:absolute;inset:0;display:grid;place-items:center;color:#fff;padding:24px;text-align:center}
+.bar{display:flex;align-items:center;gap:10px;margin-top:12px}
+.bar input[type=range]{flex:1;accent-color:var(--red);height:44px}
+.time{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--mute);min-width:4.5em;text-align:right}
+button{font:inherit;font-weight:500;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 16px;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.rec{color:var(--red);border-color:color-mix(in srgb,var(--red) 50%,var(--line))}
+button.rec[aria-busy=true]{background:var(--red);color:#fff}
+.opts{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:12px;padding:12px;background:var(--panel);border-radius:6px}
+.opts label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.opts input[type=text]{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 12px;width:12em}
+.opts input[type=checkbox]{width:20px;height:20px;accent-color:var(--red)}
+.seg{display:flex}
+.seg button{border-radius:0;background:var(--bg)}
+.seg button:first-child{border-radius:6px 0 0 6px}
+.seg button:last-child{border-radius:0 6px 6px 0;border-left:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.opts .rec{margin-left:auto}
+.beats{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:8px}
+.beats button{width:100%;text-align:left;display:grid;gap:2px;padding:10px 12px;min-height:0;background:transparent;position:relative;overflow:hidden}
+.beats b{font-weight:900;font-size:15px}
+.beats span{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.beats button.on{border-color:var(--red)}
+.beats button.on::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:var(--p,0%);background:var(--red)}
+.out{margin-top:16px;display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:16px;align-items:center}
+.out video{width:100%;border-radius:6px;background:#000}
+.out a{color:var(--red);font-weight:900}
+.note{font-size:13px;color:var(--mute);margin:14px 0 0}
+@media(max-width:600px){.opts .rec{margin-left:0}.out{grid-template-columns:1fr}.bar button{padding:0 12px}}
+</style>
+</head><body>
+
+<main class="band">
+  <header class="top">
+    <h1>Ninja-Intro in 3D<span class="seal" aria-hidden="true">忍</span></h1>
+    <p class="lede">Pinselbögen schreiben deinen Namen, ein Ninja springt durchs Bild und zerschneidet es mit dem Katana. Tusche flutet die Bühne, ein letzter Tropfen zerplatzt, dein Logo steht in 3D.</p>
+  </header>
+
+  <div class="stage" id="stage">
+    <canvas id="gl" aria-label="3D-Vorschau des Ninja-Intros"></canvas>
+    <div class="hint" id="hint" hidden>Ziehen dreht die Kamera, Mausrad oder zwei Finger zoomen</div>
+  </div>
+
+  <div class="bar">
+    <button id="play" class="primary" aria-label="Abspielen oder pausieren">Pause</button>
+    <button id="restart">Neu starten</button>
+    <input type="range" id="scrub" min="0" max="9.5" step="0.01" value="0" aria-label="Zeitleiste">
+    <span class="time" id="time">0,0 s</span>
+  </div>
+
+  <div class="opts">
+    <label for="name">Logo-Text <input type="text" id="name" value="ClipPilot" maxlength="16" autocomplete="off"></label>
+    <div class="seg" role="group" aria-label="Kamera">
+      <button data-cam="kino" aria-pressed="true">Kinokamera</button>
+      <button data-cam="frei" aria-pressed="false">Frei drehen</button>
+    </div>
+    <label for="bars"><input type="checkbox" id="bars" checked> Kinobalken</label>
+    <button id="rec" class="rec">Als Video aufnehmen</button>
+  </div>
+
+  <ol class="beats" id="beats"></ol>
+
+  <div class="out" id="out" hidden>
+    <video id="vid" controls playsinline loop></video>
+    <div><p style="margin:0 0 8px">Aufnahme fertig: 9,5 Sekunden, WebM.</p><a id="dl" href="#" download="ninja-intro.webm">Video speichern</a></div>
+  </div>
+  <p class="note">Der Ninja ist komplett aus 3D-Grundformen gebaut, die Tusche wird live gezeichnet. Leertaste pausiert, die Szenenleiste springt zu jedem Moment.</p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const D=9.5, PI=Math.PI, TAU=PI*2;
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const ss=(a,b,x)=>{const k=clamp((x-a)/(b-a));return k*k*(3-2*k)};
+const eo=x=>1-(1-clamp(x))**3;
+const eob=x=>{x=clamp(x);const c=1.9;return 1+(c+1)*(x-1)**3+c*(x-1)**2};
+const lerp=(a,b,k)=>a+(b-a)*k;
+const rng=seed=>{let s=seed;return()=>(s=s*16807%2147483647)/2147483647};
+const FONT='"Kaushan Script", cursive';
+const BEATS=[[0,'Pinselbögen'],[.6,'Schrift'],[1.35,'Ninja-Sprint'],[2.3,'Katana-Schnitt'],[2.6,'Tintenflut'],[4.3,'Letzter Tropfen'],[4.95,'3D-Logo']];
+
+const stage=$('#stage'), cv=$('#gl');
+let renderer;
+try{renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});}
+catch(e){stage.insertAdjacentHTML('beforeend','<div class="err">WebGL ist in diesem Browser nicht verfügbar.</div>');}
+if(renderer){
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.autoClear=false;
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(35,16/9,.1,100);
+const controls=new THREE.OrbitControls(cam,cv);
+controls.enabled=false;controls.enableDamping=true;controls.target.set(0,.1,0);controls.minDistance=4;controls.maxDistance=22;
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x202030,.35));
+const key=new THREE.DirectionalLight(0xffffff,.75);key.position.set(-4,6,8);scene.add(key);
+const rim=new THREE.DirectionalLight(0xcfe2ff,2.4);rim.position.set(6,4,-6);scene.add(rim);
+const rimR=new THREE.DirectionalLight(0xff3324,1.8);rimR.position.set(-7,2,-4);scene.add(rimR);
+
+/* ---------- Tusche-Hintergrund (Canvas-Textur) ---------- */
+const BW=1600,BH=880,PW=20,PH=11;
+const bgc=document.createElement('canvas');bgc.width=BW;bgc.height=BH;
+const g=bgc.getContext('2d');
+const bgTex=new THREE.CanvasTexture(bgc);bgTex.encoding=THREE.sRGBEncoding;bgTex.anisotropy=4;
+const bg=new THREE.Mesh(new THREE.PlaneGeometry(PW,PH),new THREE.MeshBasicMaterial({map:bgTex}));
+bg.position.z=-1.2;scene.add(bg);
+
+const LC=[BW*.47,BH*.46], WC=[BW*.5,BH*.47], SA=[BW*.18,BH*.8], SB=[BW*.86,BH*.18];
+const R1=rng(11);
+const isl=Array.from({length:11},(_,i)=>({a:R1()*TAU,d:i?60+R1()*240:0,r:i?520+R1()*420:1000,d0:i?R1()*.35:0,d1:i?.45+R1()*.4:1,sp:(R1()-.5)*2}));
+const R2=rng(23);
+const specks=Array.from({length:40},()=>({x:R2()*BW,y:R2()*BH,r:2+R2()*7,t0:2.9+R2()*1.6}));
+const parts=Array.from({length:42},()=>{const a=R2()*TAU,v=220+R2()*620;return{vx:Math.cos(a)*v,vy:Math.sin(a)*v-200,r:3+R2()*9}});
+const R3=rng(5);
+const drips=Array.from({length:14},()=>({u:R3(),o:(R3()-.5)*70,r:8+R3()*22}));
+
+let NAME='ClipPilot', fontPx=120;
+function fitFont(){g.font=`120px ${FONT}`;const w=g.measureText(NAME||' ').width||1;fontPx=Math.min(190,120*(BW*.36)/w);}
+
+function streak(p){
+  const n=48,pts=[],dx=SB[0]-SA[0],dy=SB[1]-SA[1],L=Math.hypot(dx,dy),nx=-dy/L,ny=dx/L;
+  for(let i=0;i<=n;i++){const u=i/n*p,w=4+26*Math.sin(PI*u)**.7+6*Math.sin(u*31);pts.push([SA[0]+dx*u,SA[1]+dy*u,w])}
+  g.beginPath();pts.forEach(([x,y,w],i)=>i?g.lineTo(x+nx*w,y+ny*w):g.moveTo(x+nx*w,y+ny*w));
+  for(let i=pts.length-1;i>=0;i--){const[x,y,w]=pts[i];g.lineTo(x-nx*w*.6,y-ny*w*.6)}
+  g.closePath();g.fill();
+  g.beginPath();g.arc(SA[0],SA[1],11,0,TAU);g.fill();
+  if(p>.97){g.beginPath();g.arc(SB[0],SB[1],14,0,TAU);g.fill()}
+  drips.forEach(d=>{if(d.u<p){g.beginPath();g.arc(SA[0]+dx*d.u+nx*d.o,SA[1]+dy*d.u+ny*d.o,d.r*.35,0,TAU);g.fill()}});
+}
+
+function drawBg(t){
+  const W=BW,H=BH;
+  if(t<2.6){g.fillStyle='#fff';g.fillRect(0,0,W,H)}
+  else{
+    g.fillStyle='#050506';g.fillRect(0,0,W,H);
+    const p=(t-2.6)/2.3;
+    g.fillStyle='#fff';
+    isl.forEach((b,i)=>{
+      const k=i?ss(b.d0,b.d0+b.d1,p):ss(0,1,p);
+      let r=i?b.r*(1-k)**1.4:lerp(1000,46,eo(k*1.05));
+      if(!i&&t>4.55)r=46*(1-ss(4.55,4.88,t))+ (t<4.88?0:0);
+      if(r<=.5)return;
+      const a=b.a+b.sp*p*2.2,d=b.d*(1+.6*k);
+      g.beginPath();g.arc(WC[0]+Math.cos(a)*d,WC[1]+Math.sin(a)*d*.7-(i?0:ss(4.2,4.8,t)*30),r,0,TAU);g.fill();
+    });
+    specks.forEach(s=>{const a=1-Math.abs(t-s.t0-.3)/.3;if(a>0){g.globalAlpha=a;g.beginPath();g.arc(s.x,s.y,s.r,0,TAU);g.fill()}});
+    g.globalAlpha=1;
+  }
+  const INK=t<2.6?'#0b0b0c':'#050506';g.fillStyle=INK;g.strokeStyle=INK;g.lineCap='round';
+  if(t<.95){
+    const sh=1-ss(.45,.9,t),r=40+90*sh,a=t*5.2;
+    g.globalAlpha=ss(0,.12,t);
+    [0,PI].forEach((o,i)=>{g.lineWidth=7+4*Math.sin(t*9+i);g.beginPath();g.arc(LC[0]+(i?-1:1)*30*sh,LC[1]+(i?40:-40)*sh,r,a+o,a+o+1.05);g.stroke()});
+    g.globalAlpha=1;
+  }
+  if(t>.6){
+    fitFont();
+    const p=eo((t-.6)/1.15);
+    g.font=`${fontPx}px ${FONT}`;const tw=g.measureText(NAME).width;
+    const x0=LC[0]-tw/2-30,x1=x0+(tw+80)*p;
+    g.save();g.beginPath();g.moveTo(x0,0);g.lineTo(x1+50,0);g.lineTo(x1-50,BH);g.lineTo(x0,BH);g.clip();
+    g.textAlign='center';g.textBaseline='middle';g.fillText(NAME,LC[0],LC[1]);g.restore();
+    if(t>1.75&&t<2.6+.9){
+      const k=eob((t-1.75)/.25),sx=LC[0]+tw/2+52,sy=LC[1]+fontPx*.38,s=46*k;
+      g.save();g.translate(sx,sy);g.rotate(-.08);g.fillStyle='#d7261e';
+      g.beginPath();g.roundRect?g.roundRect(-s/2,-s/2,s,s,6):g.rect(-s/2,-s/2,s,s);g.fill();
+      g.fillStyle='#fff';g.font=`900 ${s*.68}px "Zen Kaku Gothic New",sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText('忍',0,2);g.restore();
+      g.fillStyle=INK;
+    }
+  }
+  if(t>2.34)streak(eo((t-2.34)/.2));
+  if(t>4.88&&t<5.9){
+    const dt=t-4.88;g.fillStyle='#fff';
+    parts.forEach(q=>{const r=q.r*(1-dt/1.02);if(r>0){g.beginPath();g.arc(WC[0]+q.vx*dt,WC[1]-24+q.vy*dt+420*dt*dt,r,0,TAU);g.fill()}});
+  }
+  if(t>4.95){
+    const k=eo((t-4.95)/.9),mx=BW*.7,my=BH*.34,mr=215*k;
+    g.fillStyle='#c62a1f';g.beginPath();g.arc(mx,my,mr,0,TAU);g.fill();
+    g.strokeStyle='#050506';g.lineCap='round';
+    [[-.9,.15,.55,9],[-.2,.42,.9,6],[.3,-.25,.55,4]].forEach(([ox,oy,len,w],i)=>{
+      const kk=eo((t-5.3-i*.12)/.6);if(kk<=0)return;g.lineWidth=w;g.beginPath();
+      const y=my+oy*mr,xs=mx+ox*mr-60;g.moveTo(xs,y);g.lineTo(xs+len*mr*2*kk,y);g.stroke()});
+  }
+  bgTex.needsUpdate=true;
+}
+
+/* ---------- 3D-Logo: gestapelte Scheiben = Extrusion ---------- */
+const logo=new THREE.Group();logo.position.set(-.6,.25,0);scene.add(logo);
+const NS=22,DEPTH=.42;
+function buildLogo(){
+  logo.children.slice().forEach(m=>{logo.remove(m);m.geometry.dispose();m.material.dispose()});
+  const c=document.createElement('canvas');c.width=2048;c.height=640;const x=c.getContext('2d');
+  x.font=`200px ${FONT}`;const w=x.measureText(NAME||' ').width||1;const fs=Math.min(440,200*1850/w);
+  x.font=`${fs}px ${FONT}`;x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.fillText(NAME,1024,320);
+  const tex=new THREE.CanvasTexture(c);tex.encoding=THREE.sRGBEncoding;tex.anisotropy=4;
+  const geo=new THREE.PlaneGeometry(6.6,2.06);
+  for(let i=0;i<NS;i++){
+    const shade=i===0?new THREE.Color(0xffffff):new THREE.Color(0x9aa0aa).lerp(new THREE.Color(0x2a2c33),i/NS);
+    const m=new THREE.Mesh(i?geo.clone():geo,new THREE.MeshBasicMaterial({map:tex,color:shade,alphaTest:.5,side:THREE.DoubleSide}));
+    m.userData.i=i;logo.add(m);
+  }
+}
+
+/* ---------- Ninja aus Grundformen ---------- */
+const M=(geo,mat,x=0,y=0,z=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);return m};
+const mats={
+  cloth:new THREE.MeshStandardMaterial({color:0x121317,roughness:.72}),
+  wrap:new THREE.MeshStandardMaterial({color:0x2c2e36,roughness:.85}),
+  skin:new THREE.MeshStandardMaterial({color:0xe7bf97,roughness:.6}),
+  red:new THREE.MeshStandardMaterial({color:0xd7261e,roughness:.5,side:THREE.DoubleSide}),
+  steel:new THREE.MeshStandardMaterial({color:0xcfd6df,metalness:.75,roughness:.22,emissive:0x2a3038}),
+  gold:new THREE.MeshStandardMaterial({color:0xc9a23a,metalness:.8,roughness:.35}),
+  eye:new THREE.MeshBasicMaterial({color:0x000000})
+};
+function limb(parent,x,y,l1,l2,r,mat,end){
+  const sh=new THREE.Group();sh.position.set(x,y,0);parent.add(sh);
+  sh.add(M(new THREE.CapsuleGeometry(r,l1-r,4,10),mat,0,-l1/2,0));
+  const el=new THREE.Group();el.position.y=-l1;sh.add(el);
+  el.add(M(new THREE.CapsuleGeometry(r*.9,l2-r,4,10),mat,0,-l2/2,0));
+  el.add(M(new THREE.CylinderGeometry(r*.98,r*.98,.08,10),mats.wrap,0,-l2*.72,0));
+  const tip=end();tip.position.y=-l2;el.add(tip);
+  return{sh,el,tip};
+}
+function makeNinja(){
+  const root=new THREE.Group(),yaw=new THREE.Group(),flip=new THREE.Group(),body=new THREE.Group();
+  root.add(yaw);yaw.add(flip);flip.position.y=.95;flip.add(body);body.position.y=-.95;
+  const hips=new THREE.Group();body.add(hips);
+  const torso=new THREE.Group();hips.add(torso);
+  torso.add(M(new THREE.CapsuleGeometry(.27,.44,6,16),mats.cloth,0,.38,0));
+  torso.add(M(new THREE.CylinderGeometry(.285,.285,.1,22),mats.red,0,.12,0));
+  const sheath=M(new THREE.CylinderGeometry(.035,.035,1.05,8),mats.wrap,0,.45,-.27);sheath.rotation.z=.75;torso.add(sheath);
+  const head=new THREE.Group();head.position.y=.92;torso.add(head);
+  head.add(M(new THREE.SphereGeometry(.25,26,18),mats.cloth));
+  head.add(M(new THREE.SphereGeometry(.253,26,3,PI/2-1,2,PI/2-.2,.17),mats.skin));
+  [-1,1].forEach(s=>{const e=M(new THREE.SphereGeometry(.03,10,6),mats.eye,s*.075,.04,.236);e.scale.set(1.3,.55,.5);e.rotation.z=s*.25;head.add(e)});
+  const band=M(new THREE.TorusGeometry(.258,.036,8,30),mats.red,0,.13,0);band.rotation.x=PI/2;head.add(band);
+  const tails=[-1,1].map(s=>{const p=new THREE.Group();p.position.set(s*.05,.12,-.25);p.rotation.z=s*.28;p.add(M(new THREE.BoxGeometry(.07,.46,.014),mats.red,0,-.23,0));head.add(p);return p});
+  const hand=()=>{const h=new THREE.Group();h.add(M(new THREE.SphereGeometry(.075,12,10),mats.wrap));return h};
+  const armL=limb(torso,.37,.66,.34,.32,.085,mats.cloth,hand);
+  const armR=limb(torso,-.37,.66,.34,.32,.085,mats.cloth,()=>{
+    const h=hand(),k=new THREE.Group();h.add(k);k.rotation.x=.35;
+    const grip=M(new THREE.CylinderGeometry(.03,.03,.3,10),mats.red,0,0,.02);grip.rotation.x=PI/2;k.add(grip);
+    const guard=M(new THREE.CylinderGeometry(.075,.075,.02,16),mats.gold,0,0,.18);guard.rotation.x=PI/2;k.add(guard);
+    k.add(M(new THREE.BoxGeometry(.016,.05,1.2),mats.steel,0,0,.79));
+    k.add(M(new THREE.BoxGeometry(.02,.014,1.2),mats.wrap,0,.026,.79));
+    return h});
+  const foot=()=>{const f=new THREE.Group();f.add(M(new THREE.BoxGeometry(.15,.08,.27),mats.wrap,0,-.02,.05));return f};
+  const legL=limb(hips,.14,0,.44,.44,.11,mats.cloth,foot);
+  const legR=limb(hips,-.14,0,.44,.44,.11,mats.cloth,foot);
+  return{root,yaw,flip,hips,torso,head,armL,armR,legL,legR,tails};
+}
+const N=makeNinja();scene.add(N.root);
+const shadow=new THREE.Mesh(new THREE.CircleGeometry(.6,32),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.18,depthWrite:false}));
+shadow.rotation.x=-PI/2;shadow.scale.y=.4;scene.add(shadow);
+const slashArc=new THREE.Mesh(new THREE.RingGeometry(1.5,1.72,64,1,0,PI*.95),new THREE.MeshBasicMaterial({color:0x0b0b0c,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
+scene.add(slashArc);
+
+const KEYS=['hy','tx','ty','hx','aLx','aLz','eL','aRx','aRz','eR','lLx','kL','lRx','kR','tail'];
+const P=o=>Object.assign({hy:.9,tx:0,ty:0,hx:0,aLx:0,aLz:.15,eL:-.2,aRx:-.3,aRz:-.15,eR:-.5,lLx:0,kL:.05,lRx:0,kR:.05,tail:.35},o);
+const mixP=(a,b,k)=>{const r={};KEYS.forEach(q=>r[q]=a[q]+(b[q]-a[q])*k);return r};
+const runP=ph=>{const s=Math.sin(ph),c=Math.cos(ph);return P({hy:.8+.07*Math.abs(c),tx:.6,hx:-.45,aLx:1.35,aLz:.25,eL:-.15,aRx:1.25,aRz:-.25,eR:-.1,lLx:-1.05*s,kL:.25+1.3*Math.max(0,s),lRx:1.05*s,kR:.25+1.3*Math.max(0,-s),tail:1.4+.15*Math.sin(ph*2)})};
+const TUCK=P({hy:.9,tx:.35,lLx:-1.6,kL:2.3,lRx:-1.45,kR:2.2,aLx:-.7,aLz:.7,eL:-.6,aRx:-3,aRz:-.2,eR:-.2,tail:1.7});
+const CROUCH=P({hy:.52,tx:.65,hx:-.55,lLx:-1.45,kL:2,lRx:.55,kR:1.95,aLx:-1,aLz:.25,eL:-.3,aRx:-.25,aRz:-1.25,eR:-.15,tail:.9});
+const STAND=P({aRx:-.45,aRz:-.3,eR:-.7});
+const HERO=P({hy:.87,ty:-.25,hx:.05,lLx:-.3,kL:.35,lRx:.32,kR:.15,aLx:-.5,aLz:.4,eL:-1.4,aRx:-2.55,aRz:-.4,eR:-1.55,tail:.45});
+
+function ninjaAt(t){
+  const o={vis:true,x:4,y:0,yaw:-.55,flip:0,pose:HERO};
+  if(t<1.35){o.vis=false;return o}
+  if(t<2.15){const p=(t-1.35)/.8;o.x=-9.5+6.1*p;o.yaw=PI/2;o.pose=runP(t*17);return o}
+  if(t<2.85){const p=(t-2.15)/.7;o.x=-3.4+7.4*p;o.y=3.3*4*p*(1-p);o.yaw=PI/2;o.flip=ss(.08,.32,p)*TAU*0+ss(.55,.95,p)*TAU;
+    let q=mixP(runP(t*17),TUCK,ss(0,.15,p));q.aRx=lerp(-3,-.4,ss(.27,.42,p));q.ty=lerp(.4,-.5,ss(.27,.42,p));o.pose=q;return o}
+  if(t<3.3){o.yaw=PI/2;o.pose=mixP(TUCK,CROUCH,ss(0,.35,(t-2.85)/.45));return o}
+  if(t<4.6){const p=(t-3.3)/1.3;o.yaw=lerp(PI/2,-.55,ss(.15,.75,p));o.pose=mixP(CROUCH,STAND,ss(0,.55,p));return o}
+  if(t<5.35){const p=(t-4.6)/.75;o.y=1.3*4*p*(1-p);o.flip=-ss(.1,.85,p)*TAU;o.pose=p<.5?mixP(STAND,TUCK,ss(0,.3,p)):mixP(TUCK,HERO,ss(.6,1,p));return o}
+  return o;
+}
+function applyNinja(t){
+  const o=ninjaAt(t);N.root.visible=o.vis;shadow.visible=o.vis&&t<2.6;
+  if(!o.vis)return o;
+  const p={...o.pose};
+  if(t>3.3){p.hy+=.012*Math.sin(t*2.6);p.tail+=.18*Math.sin(t*5.5)}
+  N.root.position.set(o.x,-1.6+o.y,.6);N.yaw.rotation.y=o.yaw;N.flip.rotation.x=o.flip;
+  N.hips.position.y=p.hy;N.torso.rotation.set(p.tx,p.ty,0);N.head.rotation.x=p.hx;
+  N.armL.sh.rotation.set(p.aLx,0,p.aLz);N.armL.el.rotation.x=p.eL;
+  N.armR.sh.rotation.set(p.aRx,0,p.aRz);N.armR.el.rotation.x=p.eR;
+  N.legL.sh.rotation.x=p.lLx;N.legL.el.rotation.x=p.kL;N.legR.sh.rotation.x=p.lRx;N.legR.el.rotation.x=p.kR;
+  N.tails.forEach((tl,i)=>tl.rotation.x=p.tail+.12*Math.sin(t*9+i*1.7));
+  shadow.position.set(o.x,-1.59,.6);shadow.material.opacity=.18/(1+o.y);shadow.scale.set(1/(1+o.y*.3),.4/(1+o.y*.3),1);
+  return o;
+}
+
+/* ---------- Kamera, Balken, Rendern ---------- */
+let mode='kino',bars=true,t=0,playing=true,last=performance.now();
+const camAt=(t,o)=>{
+  const shake=t>2.42&&t<2.62?(1-(t-2.42)/.2)*.12:0;
+  const k=ss(5,9,t),ang=lerp(0,-.42,k)+.08*Math.sin(t*.7)*k,rad=lerp(11.5,9.6,k),y=lerp(.35,1,k);
+  const follow=t>1.35&&t<3.3?clamp(o.x,-4,4)*.12:0;
+  cam.position.set(Math.sin(ang)*rad+follow+Math.sin(t*90)*shake,y+Math.cos(t*77)*shake,Math.cos(ang)*rad);
+  cam.lookAt(follow*.6,.1,0);
+};
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(playing){t+=dt;if(t>=D)t=recording?D:t%D}
+  drawBg(t);
+  const o=applyNinja(t);
+  scene.background=new THREE.Color(t<2.6?0xffffff:0x050506);
+  const sp=(t-2.38)/.32;slashArc.visible=sp>0&&sp<1;
+  if(slashArc.visible){slashArc.material.opacity=1-sp;slashArc.position.set(-.3,1.3,.7);slashArc.rotation.set(0,0,-.2-sp*1.2);slashArc.scale.setScalar(1+sp*.5)}
+  const lp=(t-4.95)/.7;logo.visible=lp>0;
+  if(logo.visible){logo.scale.setScalar(eob(lp));const e=eo((t-5.1)/.8);logo.children.forEach(m=>m.position.z=-m.userData.i*DEPTH/NS*e);logo.rotation.y=.05*Math.sin(t*.9)}
+  if(mode==='kino')camAt(t,o);else controls.update();
+  const w=cv.clientWidth,h=cv.clientHeight,bh=bars?Math.round(h*.12):0;
+  renderer.setViewport(0,0,w,h);renderer.setScissor(0,0,w,h);renderer.setScissorTest(true);
+  renderer.setClearColor(0x000000);renderer.clear();
+  cam.aspect=w/(h-2*bh);cam.updateProjectionMatrix();
+  renderer.setViewport(0,bh,w,h-2*bh);renderer.setScissor(0,bh,w,h-2*bh);renderer.render(scene,cam);
+  ui(t);
+  requestAnimationFrame(frame);
+}
+const resize=()=>renderer.setSize(stage.clientWidth,stage.clientHeight,false);
+const ro=new ResizeObserver(resize);ro.observe(stage);resize();
+
+/* ---------- Bedienung ---------- */
+const scrub=$('#scrub'),time=$('#time'),playB=$('#play'),beatsEl=$('#beats');
+beatsEl.innerHTML=BEATS.map(([s,l],i)=>`<li><button data-i="${i}"><b>${l}</b><span>${s.toFixed(1).replace('.',',')} s</span></button></li>`).join('');
+const beatBtns=[...beatsEl.querySelectorAll('button')];
+let scrubbing=false;
+function ui(t){
+  if(!scrubbing)scrub.value=t.toFixed(2);
+  time.textContent=t.toFixed(1).replace('.',',')+' s';
+  let cur=0;BEATS.forEach(([s],i)=>{if(t>=s)cur=i});
+  beatBtns.forEach((b,i)=>{b.classList.toggle('on',i===cur);if(i===cur){const e=(BEATS[i+1]||[D])[0];b.style.setProperty('--p',((t-BEATS[i][0])/(e-BEATS[i][0])*100).toFixed(1)+'%')}});
+}
+const setPlay=v=>{playing=v;playB.textContent=v?'Pause':'Abspielen'};
+playB.onclick=()=>setPlay(!playing);
+$('#restart').onclick=()=>{t=0;setPlay(true)};
+scrub.addEventListener('input',()=>{scrubbing=true;t=+scrub.value;setPlay(false)});
+scrub.addEventListener('change',()=>scrubbing=false);
+beatsEl.addEventListener('click',e=>{const b=e.target.closest('button');if(b){t=BEATS[+b.dataset.i][0]+.001;setPlay(true)}});
+document.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>{
+  mode=b.dataset.cam;document.querySelectorAll('[data-cam]').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  controls.enabled=mode==='frei';$('#hint').hidden=mode!=='frei';
+  if(mode==='frei'){controls.target.set(.5,.1,0);controls.update()}
+});
+$('#bars').onchange=e=>bars=e.target.checked;
+addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|BUTTON/.test(document.activeElement.tagName)){e.preventDefault();setPlay(!playing)}});
+let nameTimer;
+$('#name').addEventListener('input',e=>{NAME=e.target.value.trim()||'ClipPilot';clearTimeout(nameTimer);nameTimer=setTimeout(buildLogo,150)});
+
+let recording=false;
+$('#rec').onclick=()=>{
+  if(recording||!cv.captureStream||!window.MediaRecorder){$('#rec').textContent=recording?'Nimmt auf…':'Aufnahme nicht unterstützt';return}
+  const type=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'].find(m=>MediaRecorder.isTypeSupported(m));
+  const rec=new MediaRecorder(cv.captureStream(30),{mimeType:type,videoBitsPerSecond:8e6}),chunks=[];
+  rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  rec.onstop=()=>{recording=false;const b=$('#rec');b.textContent='Als Video aufnehmen';b.removeAttribute('aria-busy');
+    const url=URL.createObjectURL(new Blob(chunks,{type}));$('#vid').src=url;const a=$('#dl');a.href=url;a.download='ninja-intro.'+(type.includes('mp4')?'mp4':'webm');$('#out').hidden=false};
+  document.querySelector('[data-cam=kino]').click();
+  t=0;setPlay(true);recording=true;rec.start();
+  const b=$('#rec');b.textContent='Nimmt auf…';b.setAttribute('aria-busy','true');
+  const stopAt=()=>{if(t>=D-.02)rec.stop();else requestAnimationFrame(stopAt)};requestAnimationFrame(stopAt);
+};
+
+const start=()=>{buildLogo();requestAnimationFrame(n=>{last=n;frame(n)})};
+(document.fonts?document.fonts.load(`120px ${FONT}`).catch(()=>{}):Promise.resolve()).then(start,start);
+}
+}
+</script>
+</body></html>
