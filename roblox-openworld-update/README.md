@@ -32,34 +32,36 @@ Workspace (Laufzeit)
  └─ WorldAnchors        (optional, eigene Positionen – siehe unten)
 ```
 
-## Einrichtung
+## Einbau (ohne Programmieren)
 
-1. `rojo serve` im Ordner `roblox-openworld-update` und in Studio verbinden
-   (oder `rojo build -o OpenWorldUpdate.rbxlx` und die Ordner in euer Place kopieren).
-2. Game Settings → Security → **Enable Studio Access to API Services** (DataStores).
-3. `Workspace.StreamingEnabled` darf an bleiben – der Teleporter-Fix ist dafür gebaut.
-4. Optional: in `Workspace/WorldAnchors` Parts anlegen, um Positionen zu überschreiben:
-   `LobbySpawn`, `Destination_PvP`, `Destination_OpenWorldPvP`, `Destination_Ranked`,
-   `Destination_Canyon`, `BossSpawn_<BossId>` (z. B. `BossSpawn_Magmagolem`), `Biome_<BiomeId>`.
+**Fertige Dateien in `build/`:**
 
-## Anbindung an euer bestehendes Spiel
-
-| Was | Wo |
+| Datei | Wofür |
 |---|---|
-| Eigene Währung (leaderstats) | `Economy.Mode = "Leaderstats"` in `server/Services/Economy.lua` |
-| Spieler-Schaden an Bossen | Waffen setzen den `creator`-Tag (ObjectValue) am Boss-Humanoid **oder** rufen `BossService.DamageBoss(player, model, amount)` |
-| PvP-Sieg/Niederlage → Rangpunkte | `RankService.AddPoints(player, Ranks.PointSources.PvPWin)` |
-| PvP-Match starten | `ServerStorage.PvPEvents.MatchAccepted` (BindableEvent: `from, to`) |
-| Eigene Teleporter | Part mit Tag `Teleporter` + Attribute `Destination` (Anchor-Name), optional `PlaceId`, `Label`, `SpawnName` |
-| Eigene HUD-Buttons | `ReplicatedStorage.OpenWorldUIBus.OpenShop / OpenMap / OpenRank:Fire()` |
-| Special-Rang vergeben | `RankService.GrantSpecial(nil, player)` (bzw. `(admin, player)`, Admins in `RankService.AdminUserIds`); `Ranks.SpecialAdminOnly = true`, falls nur per Vergabe |
-| Eigene Animationen | `Animations = { Walk = "rbxassetid://…" }` je Boss/Golem in der Config (sonst prozedural) |
-| Karten-Fotos | als Decal hochladen und `ArtImageId` in `Config/Cards.lua` eintragen |
-| Alte Boss-Quest-Anzeige ausblenden | `HIDE_OLD_BOSS_QUEST = true` in `UiCleanupController.lua` |
+| `OpenWorldUpdate_Installieren.rbxm` | In **dein Spiel**: Datei in Studio in den Explorer auf **ServerScriptService** ziehen. Fertig. |
+| `OpenWorldUpdate_Testwelt.rbxl` | Eigene Testwelt zum direkten Ausprobieren (Datei in Studio öffnen, Play drücken). |
 
-**Alte Systeme deaktivieren**, die ersetzt werden: altes PvP-Anfragefenster, alte Teleport-Skripte
-(bzw. deren Teile mit Tag `Teleporter` versehen), alte Lichtsäulen/„Fang“-Kugel (werden zusätzlich
-automatisch von `WorldCleanup` entfernt).
+Einmalig in Studio: Game Settings > Security > **Enable Studio Access to API Services** anschalten
+(sonst kann Studio nicht speichern; im veröffentlichten Spiel funktioniert es immer).
+
+Alles andere passiert automatisch:
+- **Währung:** vorhandene leaderstats (Coins/Münzen/Cash/Gems/Edelsteine …) werden erkannt und benutzt,
+  sonst eigenes gespeichertes Konto.
+- **Boss-Schaden:** zählt mit jedem Kampfsystem (creator-Tag, Attribut oder nächster Spieler).
+- **PvP-Kills:** geben automatisch Rangpunkte (Farm-Schutz eingebaut).
+- **Teleporter:** auch eure ALTEN Teleporter werden abgesichert (Teleport-Guard: lädt das Ziel,
+  hält den Spieler fest bis Boden da ist, fängt Abstürze nach dem Teleport ab).
+- **Portal-Ziele:** fehlen PvP-/Ranked-Ziele, sucht das Spiel passende Orte in eurer Map
+  (z. B. „PvPArena“) oder baut eigene Arenen mit Rückportal zur Lobby.
+- **Alte PvP-Anfrage-Fenster und kaputte Boss-Titel** werden automatisch ersetzt bzw. bereinigt.
+
+Neu bauen nach Code-Änderungen: `python3 tools/build_roblox_files.py`
+(erzeugt XML-Varianten; Rojo: `rojo build -o OpenWorldUpdate.rbxl`).
+
+### Optional: eigene Positionen
+In `Workspace/WorldAnchors` Parts anlegen, um Orte zu überschreiben:
+`LobbySpawn`, `Destination_PvP`, `Destination_OpenWorldPvP`, `Destination_Ranked`, `Destination_Lobby`,
+`Destination_Canyon`, `BossSpawn_<BossId>`, `BiomeAnchor_<BiomeId>`, `PortalSpot_<PortalId>`.
 
 ## Fixes und neue Systeme
 

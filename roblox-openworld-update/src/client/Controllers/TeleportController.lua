@@ -111,6 +111,14 @@ end
 
 function TeleportController.Init()
 	Net.Event("TeleportBegin").OnClientEvent:Connect(function(data)
+		if data.Silent then
+			-- Teleport-Guard (fremder Teleporter): ohne Überblendung nur Boden bestätigen
+			if data.Token and typeof(data.Target) == "Vector3" then
+				activeToken = data.Token
+				task.spawn(waitForGround, data.Target, data.Token)
+			end
+			return
+		end
 		local sub = buildScreen(data.Color or UI.Colors.Blue, data.Label)
 		if data.External then
 			sub.Text = "Verbinde mit Server ..."
@@ -123,6 +131,9 @@ function TeleportController.Init()
 	end)
 	Net.Event("TeleportArrived").OnClientEvent:Connect(function(data)
 		activeToken = nil
+		if data.Silent then
+			return
+		end
 		if data.Failed then
 			hideScreen(0)
 			return

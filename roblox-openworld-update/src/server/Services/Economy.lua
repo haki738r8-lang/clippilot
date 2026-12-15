@@ -17,8 +17,13 @@ local Ranks = require(ReplicatedStorage.Shared.Config.Ranks)
 
 local Economy = {}
 
-Economy.Mode = "Internal"
-Economy.LeaderstatNames = { Coins = "Coins", Gems = "Gems" }
+-- "Auto": nutzt automatisch eure vorhandenen leaderstats-Währungen (falls gefunden),
+-- sonst das eigene gespeicherte Profil. Nichts einzustellen.
+Economy.Mode = "Auto"
+Economy.LeaderstatNames = {
+	Coins = { "Coins", "Münzen", "Muenzen", "Coin", "Money", "Geld", "Cash", "Gold" },
+	Gems = { "Gems", "Edelsteine", "Gem", "Diamonds", "Diamanten", "Diamantes", "Crystals", "Kristalle" },
+}
 
 local VALID_CURRENCIES = { Coins = true, Gems = true }
 
@@ -28,29 +33,53 @@ function Economy.SetRankHook(fn)
 end
 
 local function leaderstat(player: Player, currency: string): ValueBase?
+	if Economy.Mode == "Internal" then
+		return nil
+	end
 	local ls = player:FindFirstChild("leaderstats")
-	local v = ls and ls:FindFirstChild(Economy.LeaderstatNames[currency] or currency)
-	if v and (v:IsA("IntValue") or v:IsA("NumberValue")) then
-		return v
+	if not ls then
+		return nil
+	end
+	local configured = Economy.LeaderstatNames[currency]
+	local names: { string } = if type(configured) == "string" then { configured } elseif type(configured) == "table" then configured else { currency }
+	for _, name in ipairs(names) do
+		local v = ls:FindFirstChild(name)
+		if v and (v:IsA("IntValue") or v:IsA("NumberValue")) then
+			return v
+		end
+	end
+	-- Groß-/Kleinschreibung ignorieren
+	for _, v in ipairs(ls:GetChildren()) do
+		if v:IsA("IntValue") or v:IsA("NumberValue") then
+			for _, name in ipairs(names) do
+				if string.lower(v.Name) == string.lower(name) then
+					return v
+				end
+			end
+		end
 	end
 	return nil
 end
 
 function Economy.GetBalance(player: Player, currency: string): number
+	local v = leaderstat(player, currency)
+	if v then
+		return (v :: any).Value
+	end
 	if Economy.Mode == "Leaderstats" then
-		local v = leaderstat(player, currency)
-		return v and (v :: any).Value or 0
+		return 0
 	end
 	local profile = PlayerData.Get(player)
 	return profile and profile[currency] or 0
 end
 
 local function setBalance(player: Player, currency: string, value: number)
+	local v = leaderstat(player, currency)
+	if v then
+		(v :: any).Value = value
+		return
+	end
 	if Economy.Mode == "Leaderstats" then
-		local v = leaderstat(player, currency)
-		if v then
-			(v :: any).Value = value
-		end
 		return
 	end
 	local profile = PlayerData.Get(player)
@@ -193,7 +222,36 @@ function Economy.Init()
 	PlayerData.Loaded:Connect(function(player)
 		Economy.Push(player)
 	end)
-	Players.PlayerRemoving:Connect(function() end)
+	-- Änderungen an euren leaderstats sofort im neuen HUD/Shop anzeigen
+	local function watch(player: Player)
+		local function hook(ls: Instance)
+			if ls.Name ~= "leaderstats" then
+				return
+			end
+			local function onValue(v: Instance)
+				if v:IsA("IntValue") or v:IsA("NumberValue") then
+					(v :: IntValue).Changed:Connect(function()
+						if PlayerData.Get(player) then
+							Economy.Push(player)
+						end
+					end)
+				end
+			end
+			for _, v in ipairs(ls:GetChildren()) do
+				onValue(v)
+			end
+			ls.ChildAdded:Connect(onValue)
+		end
+		local existing = player:FindFirstChild("leaderstats")
+		if existing then
+			hook(existing)
+		end
+		player.ChildAdded:Connect(hook)
+	end
+	Players.PlayerAdded:Connect(watch)
+	for _, p in ipairs(Players:GetPlayers()) do
+		watch(p)
+	end
 end
 
 return Economy

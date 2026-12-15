@@ -71,14 +71,26 @@ local function migrate(data)
 	return data
 end
 
+local IS_STUDIO = game:GetService("RunService"):IsStudio()
+local studioOffline = false -- Studio ohne API-Zugriff: Daten nur im Speicher
+
 local function withRetries(fn)
 	local delay = 1
 	for attempt = 1, MAX_RETRIES do
+		if studioOffline then
+			return false, nil
+		end
 		local ok, result = pcall(fn)
 		if ok then
 			return true, result
 		end
-		warn(string.format("[PlayerData] Versuch %d fehlgeschlagen: %s", attempt, tostring(result)))
+		local msg = tostring(result)
+		if IS_STUDIO and (msg:find("StudioAccessToApisNotAllowed") or msg:find("API Services") or msg:find("not allowed")) then
+			studioOffline = true
+			warn("[PlayerData] Studio ohne API-Zugriff: Testdaten werden NICHT gespeichert (Game Settings > Security > Enable Studio Access to API Services).")
+			return false, nil
+		end
+		warn(string.format("[PlayerData] Versuch %d fehlgeschlagen: %s", attempt, msg))
 		if attempt < MAX_RETRIES then
 			task.wait(delay)
 			delay = math.min(delay * 2, 16)
@@ -96,7 +108,8 @@ local function loadProfile(player: Player)
 		local p = deepCopy(DEFAULT_PROFILE)
 		return p
 	end
-	local jobId = game.JobId ~= "" and game.JobId or ("Studio_" .. HttpService:GenerateGUID(false))
+	-- In Studio immer dieselbe Kennung: sonst sperrt ein abgebrochener Test den nächsten aus
+	local jobId = game.JobId ~= "" and game.JobId or "Studio"
 	for _ = 1, 6 do
 		local lockedElsewhere = false
 		local ok, data = withRetries(function()
@@ -131,7 +144,7 @@ end
 
 local function saveProfile(player: Player, release: boolean)
 	local profile = profiles[player]
-	if not profile or not store then
+	if not profile or not store or studioOffline then
 		return true
 	end
 	local jobId = game.JobId ~= "" and game.JobId or "Studio"
@@ -173,6 +186,10 @@ local function onPlayerAdded(player: Player)
 	local profile = loadProfile(player)
 	if not player.Parent then
 		return
+	end
+	if not profile and IS_STUDIO then
+		-- Studio-Test: mit Startprofil weiterspielen statt rauszuwerfen
+		profile = deepCopy(DEFAULT_PROFILE)
 	end
 	if not profile then
 		player:Kick("Deine Spieldaten konnten nicht geladen werden. Bitte versuche es gleich erneut.")

@@ -5,6 +5,9 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+-- Beim Einbau per Installer wird "Shared" erst nach ReplicatedStorage verschoben
+ReplicatedStorage:WaitForChild("Shared")
+
 local Net = require(ReplicatedStorage.Shared.Net)
 Net.Init()
 

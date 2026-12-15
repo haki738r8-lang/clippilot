@@ -265,9 +265,39 @@ local function spawnBoss(config)
 		state.LastHealth = health
 		if delta > 0 then
 			state.LastCombat = os.clock()
-			local creator = humanoid:FindFirstChild("creator") :: ObjectValue?
-			local attacker = creator and creator.Value
-			if attacker and attacker:IsA("Player") then
+			-- Angreifer bestimmen: creator-Tag (Standard) > Attribut > nächster Spieler.
+			-- So zählt Schaden aus JEDEM Kampfsystem, ohne Anpassung.
+			local attacker: Player? = nil
+			for _, name in ipairs({ "creator", "Creator", "Attacker", "LastHit" }) do
+				local tag = humanoid:FindFirstChild(name)
+				if tag and tag:IsA("ObjectValue") and tag.Value and tag.Value:IsA("Player") then
+					attacker = tag.Value :: Player
+					break
+				end
+			end
+			if not attacker then
+				local id = humanoid:GetAttribute("LastAttacker")
+				if type(id) == "number" then
+					attacker = Players:GetPlayerByUserId(id)
+				end
+			end
+			if not attacker then
+				local best, bestDist = nil, math.huge
+				local rootPos = (model.PrimaryPart :: BasePart).Position
+				for _, p in ipairs(Players:GetPlayers()) do
+					local c = p.Character
+					local r = c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
+					local h = c and c:FindFirstChildOfClass("Humanoid")
+					if r and h and h.Health > 0 then
+						local d = (r.Position - rootPos).Magnitude
+						if d < bestDist and d <= config.ArenaRadius + 20 then
+							best, bestDist = p, d
+						end
+					end
+				end
+				attacker = best
+			end
+			if attacker then
 				state.Contrib[attacker] = (state.Contrib[attacker] or 0) + delta
 			end
 		end

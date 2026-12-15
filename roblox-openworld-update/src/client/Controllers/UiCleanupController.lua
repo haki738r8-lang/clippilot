@@ -26,7 +26,33 @@ local function isOwn(inst: Instance): boolean
 	return gui ~= nil and OWN_GUIS[gui.Name] == true
 end
 
+-- Alte PvP-Anfrage-Fenster ausblenden (werden durch PvPRequestController ersetzt)
+local OLD_PVP_KEYS = { "pvprequest", "pvpanfrage", "pvpinvite", "pvpchallenge", "duelrequest", "duellanfrage", "challengerequest", "pvpprompt", "pvpaccept" }
+local function hideOldPvP(obj: Instance)
+	if not (obj:IsA("ScreenGui") or obj:IsA("GuiObject")) or isOwn(obj) or OWN_GUIS[obj.Name] then
+		return
+	end
+	local n = string.lower(obj.Name):gsub("[%s_%-]", "")
+	for _, key in ipairs(OLD_PVP_KEYS) do
+		if n:find(key, 1, true) then
+			if obj:IsA("ScreenGui") then
+				obj.Enabled = false
+				obj:GetPropertyChangedSignal("Enabled"):Connect(function()
+					obj.Enabled = false
+				end)
+			else
+				(obj :: GuiObject).Visible = false
+				obj:GetPropertyChangedSignal("Visible"):Connect(function()
+					(obj :: GuiObject).Visible = false
+				end)
+			end
+			return
+		end
+	end
+end
+
 local function fix(obj: Instance)
+	hideOldPvP(obj)
 	if not (obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox")) then
 		return
 	end

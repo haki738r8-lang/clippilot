@@ -37,6 +37,9 @@ local zones: { [BasePart]: { [string]: any } } = {}
 local locks: { [Player]: boolean } = {}
 local immuneUntil: { [Player]: number } = {}
 local pendingAcks: { [Player]: { Token: string, Done: boolean } } = {}
+local JUMP_DISTANCE = 120
+local lastPos: { [Player]: Vector3 } = {}
+local guardArrival: { [Player]: { Pos: Vector3, Until: number } } = {}
 
 local function insideZone(pos: Vector3, zone: BasePart, margin: number): boolean
 	local rel = zone.CFrame:PointToObjectSpace(pos)
@@ -149,6 +152,7 @@ function TeleporterService.Teleport(player: Player, dest, info: { [string]: any 
 	hrp.Anchored = true
 	hrp.AssemblyLinearVelocity = Vector3.zero
 	char:PivotTo(target + Vector3.new(0, 3, 0))
+	lastPos[player] = (target + Vector3.new(0, 3, 0)).Position
 
 	-- warten, bis der Client den Boden geladen hat
 	local deadline = os.clock() + GROUND_TIMEOUT
@@ -160,6 +164,7 @@ function TeleporterService.Teleport(player: Player, dest, info: { [string]: any 
 		hrp.Anchored = false
 	end
 	immuneUntil[player] = os.clock() + IMMUNITY
+	guardArrival[player] = { Pos = target.Position + Vector3.new(0, 3, 0), Until = os.clock() + 8 }
 	player:SetAttribute("TeleportImmune", true)
 	task.delay(IMMUNITY, function()
 		if player.Parent then
@@ -223,6 +228,74 @@ local function registerTagged(part: Instance)
 	TeleporterService.Register(part, dest, { Label = part:GetAttribute("Label"), SpawnName = part:GetAttribute("SpawnName") })
 end
 
+
+----------------------------------------------------------------------------
+-- TELEPORT-GUARD: sichert auch eure ALTEN Teleporter ab, ohne sie umzubauen.
+-- Erkennt jeden Sprung des Charakters (> 120 Studs in einem Frame, egal welches
+-- Skript ihn ausgelöst hat), verankert den Spieler am Ankunftsort, lädt die Welt
+-- dort (Streaming) und gibt ihn erst frei, wenn der Client Boden meldet.
+-- Fällt der Spieler danach trotzdem in die Tiefe, wird er zurückgesetzt,
+-- statt zu sterben und in der Lobby zu respawnen.
+----------------------------------------------------------------------------
+
+local function guardTeleport(player: Player, hrp: BasePart, arrival: Vector3, isRecovery: boolean?)
+	if locks[player] then
+		return
+	end
+	locks[player] = true
+	local token = HttpService:GenerateGUID(false)
+	pendingAcks[player] = { Token = token, Done = false }
+	hrp.Anchored = true
+	hrp.AssemblyLinearVelocity = Vector3.zero
+	Net.Event("TeleportBegin"):FireClient(player, { Target = arrival, Token = token, Silent = true })
+	pcall(function()
+		player:RequestStreamAroundAsync(arrival, 6)
+	end)
+	local deadline = os.clock() + GROUND_TIMEOUT
+	while os.clock() < deadline and pendingAcks[player] and not pendingAcks[player].Done do
+		task.wait(0.05)
+	end
+	pendingAcks[player] = nil
+	if hrp.Parent then
+		hrp.Anchored = false
+	end
+	immuneUntil[player] = os.clock() + IMMUNITY
+	if not isRecovery then
+		guardArrival[player] = { Pos = arrival, Until = os.clock() + 8 }
+	end
+	Net.Event("TeleportArrived"):FireClient(player, { Silent = true })
+	locks[player] = nil
+end
+
+local function guardStep()
+	local voidY = workspace.FallenPartsDestroyHeight
+	for _, player in ipairs(Players:GetPlayers()) do
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hrp and hum and hum.Health > 0 then
+			local pos = hrp.Position
+			local prev = lastPos[player]
+			lastPos[player] = pos
+			if prev and not locks[player] and not hrp.Anchored and (pos - prev).Magnitude > JUMP_DISTANCE then
+				task.spawn(guardTeleport, player, hrp, pos)
+			end
+			-- Absturz kurz nach einem Teleport abfangen
+			local arrival = guardArrival[player]
+			if arrival and os.clock() < arrival.Until and pos.Y < math.min(arrival.Pos.Y - 60, voidY + 80) then
+				-- nur EIN Rettungsversuch pro Teleport (kein Endlos-Zurücksetzen)
+				guardArrival[player] = nil
+				hrp.AssemblyLinearVelocity = Vector3.zero
+				char:PivotTo(CFrame.new(arrival.Pos + Vector3.new(0, 4, 0)))
+				lastPos[player] = arrival.Pos + Vector3.new(0, 4, 0)
+				task.spawn(guardTeleport, player, hrp, arrival.Pos + Vector3.new(0, 4, 0), true)
+			end
+		else
+			lastPos[player] = nil
+		end
+	end
+end
+
 function TeleporterService.Init()
 	Net.Event("TeleportGroundReady").OnServerEvent:Connect(function(player, token)
 		local pending = pendingAcks[player]
@@ -234,13 +307,22 @@ function TeleporterService.Init()
 		locks[p] = nil
 		immuneUntil[p] = nil
 		pendingAcks[p] = nil
+		lastPos[p] = nil
+		guardArrival[p] = nil
 	end)
+	game:GetService("RunService").Heartbeat:Connect(guardStep)
 	-- Respawn-Schutz: wer innerhalb der Schutzzeit stirbt, wird nicht erneut teleportiert
-	Players.PlayerAdded:Connect(function(player)
+	local function onPlayer(player: Player)
 		player.CharacterAdded:Connect(function()
 			immuneUntil[player] = os.clock() + IMMUNITY
+			lastPos[player] = nil
+			guardArrival[player] = nil
 		end)
-	end)
+	end
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, p in ipairs(Players:GetPlayers()) do
+		onPlayer(p)
+	end
 	for _, part in ipairs(CollectionService:GetTagged("Teleporter")) do
 		registerTagged(part)
 	end

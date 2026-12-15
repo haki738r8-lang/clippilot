@@ -37,19 +37,26 @@ local function applyDisplay(player: Player)
 	end
 	player:SetAttribute("RankTier", tier.Id)
 	player:SetAttribute("RankPoints", profile.RankPoints)
-	local ls = player:FindFirstChild("leaderstats")
-	if not ls then
-		ls = Instance.new("Folder")
-		ls.Name = "leaderstats"
-		ls.Parent = player
-	end
-	local rankValue = ls:FindFirstChild("Rang") :: StringValue?
-	if not rankValue then
-		rankValue = Instance.new("StringValue")
-		rankValue.Name = "Rang"
-		rankValue.Parent = ls
-	end
-	rankValue.Value = tier.Name
+	-- Rang-Spalte in leaderstats. Wir warten kurz auf EURE leaderstats, damit kein
+	-- zweiter leaderstats-Ordner entsteht (sonst verschwindet eure Münz-Anzeige).
+	task.spawn(function()
+		local ls = player:FindFirstChild("leaderstats") or player:WaitForChild("leaderstats", 8)
+		if not player.Parent then
+			return
+		end
+		if not ls then
+			ls = Instance.new("Folder")
+			ls.Name = "leaderstats"
+			ls.Parent = player
+		end
+		local rankValue = ls:FindFirstChild("Rang") :: StringValue?
+		if not rankValue then
+			rankValue = Instance.new("StringValue")
+			rankValue.Name = "Rang"
+			rankValue.Parent = ls
+		end
+		(rankValue :: StringValue).Value = tier.Name
+	end)
 	return tier
 end
 
@@ -125,8 +132,56 @@ local function refreshGlobal()
 	globalCache.Entries = entries
 end
 
+-- Automatische Rangpunkte für Spieler-Kills (creator-Tag, wie ihn die meisten
+-- Roblox-Waffen setzen). Schutz gegen Farmen: dasselbe Paar max. 1x pro 2 Minuten.
+local killCooldown: { [string]: number } = {}
+local function findKiller(humanoid: Humanoid): Player?
+	for _, name in ipairs({ "creator", "Creator", "Killer", "LastHit" }) do
+		local tag = humanoid:FindFirstChild(name)
+		if tag and tag:IsA("ObjectValue") and tag.Value and tag.Value:IsA("Player") then
+			return tag.Value :: Player
+		end
+	end
+	local id = humanoid:GetAttribute("LastAttacker") or humanoid:GetAttribute("Killer")
+	if type(id) == "number" then
+		return Players:GetPlayerByUserId(id)
+	elseif type(id) == "string" then
+		return Players:FindFirstChild(id) :: Player?
+	end
+	return nil
+end
+
+local function watchKills(victim: Player)
+	local function onChar(char: Model)
+		local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
+		if not hum then
+			return
+		end
+		hum.Died:Connect(function()
+			local killer = findKiller(hum)
+			if not killer or killer == victim or not killer.Parent then
+				return
+			end
+			local key = killer.UserId .. ":" .. victim.UserId
+			if (killCooldown[key] or 0) > os.clock() then
+				return
+			end
+			killCooldown[key] = os.clock() + 120
+			RankService.AddPoints(killer, Ranks.PointSources.OpenWorldPvPKill)
+		end)
+	end
+	victim.CharacterAdded:Connect(onChar)
+	if victim.Character then
+		task.spawn(onChar, victim.Character)
+	end
+end
+
 function RankService.Init()
 	Economy.SetRankHook(onRankPointsChanged)
+	Players.PlayerAdded:Connect(watchKills)
+	for _, p in ipairs(Players:GetPlayers()) do
+		watchKills(p)
+	end
 	PlayerData.Loaded:Connect(function(player)
 		applyDisplay(player)
 	end)
@@ -140,7 +195,7 @@ function RankService.Init()
 		for _, p in ipairs(Players:GetPlayers()) do
 			local profile = PlayerData.Get(p)
 			if profile then
-				local tier = Ranks.GetTierForPoints(profile.RankPoints)
+				local tier = profile.ForcedSpecial and Ranks.ById.Special or Ranks.GetTierForPoints(profile.RankPoints)
 				table.insert(server, { UserId = p.UserId, Name = p.DisplayName, Points = profile.RankPoints, Tier = tier.Id })
 			end
 		end

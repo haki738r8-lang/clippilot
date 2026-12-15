@@ -542,10 +542,144 @@ function WorldBuilder.BuildBossArenas()
 	end
 end
 
+
+----------------------------------------------------------------------------
+-- 6: Fehlende Portal-Ziele automatisch herstellen (nichts von Hand einzurichten)
+--   1. Anchor in WorldAnchors vorhanden -> wird genutzt
+--   2. Sonst: passender Ort in eurer Map per Name (z. B. "PvPArena", "RankedSpawn")
+--   3. Sonst: eigene Arena wird gebaut (mit Rückportal zur Lobby)
+----------------------------------------------------------------------------
+local function anchorsFolder(): Instance
+	local f = Anchors.Folder()
+	if not f then
+		f = Instance.new("Folder")
+		f.Name = World.AnchorFolderName
+		f.Parent = workspace
+	end
+	return f :: Instance
+end
+
+local function makeAnchor(name: string, cf: CFrame)
+	local a = Instance.new("Part")
+	a.Name = name
+	a.Anchored = true
+	a.CanCollide = false
+	a.CanQuery = false
+	a.CanTouch = false
+	a.Transparency = 1
+	a.Size = Vector3.new(4, 1, 4)
+	a.CFrame = cf
+	a.Parent = anchorsFolder()
+	return a
+end
+
+local SEARCH_KEYS = {
+	Destination_PvP = { "pvparena", "pvpspawn", "pvpmap", "duellarena", "arenaspawn" },
+	Destination_Ranked = { "rankedarena", "rankedspawn", "rankedmap" },
+	Destination_OpenWorldPvP = { "openworldpvp", "owpvp", "pvpzone" },
+}
+
+local function normalize(n: string): string
+	return (string.lower(n):gsub("[%s_%-]", ""))
+end
+
+local function findExisting(destName: string): BasePart?
+	local keys = SEARCH_KEYS[destName]
+	if not keys then
+		return nil
+	end
+	for _, key in ipairs(keys) do
+		for _, d in ipairs(workspace:GetDescendants()) do
+			if d:IsA("BasePart") and not d:IsDescendantOf(root) and not d:IsDescendantOf(anchorsFolder()) and normalize(d.Name):find(key, 1, true) then
+				return d
+			end
+		end
+	end
+	return nil
+end
+
+local buildPortal -- vorwärts deklariert (unten definiert)
+
+local function buildArena(name: string, center: Vector3, color: Color3, title: string)
+	local f = folder("Arena_" .. name)
+	local size = 150
+	block(f, Vector3.new(size, 4, size), CFrame.new(center - Vector3.new(0, 2, 0)), Color3.fromRGB(96, 94, 110), { Studs = true, Name = "Floor" })
+	-- Bodenmuster
+	for i = -3, 3 do
+		block(f, Vector3.new(size - 10, 0.2, 1.2), CFrame.new(center + Vector3.new(0, 0.1, i * 20)), color, { Material = Enum.Material.Neon, CanCollide = false, Transparency = 0.5 })
+	end
+	block(f, Vector3.new(0.2, 36, 36), CFrame.new(center + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 0, math.rad(90)), color, { Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon, CanCollide = false, Transparency = 0.3 })
+	-- Mauern (begehbare Ränder, niemand fällt herunter)
+	for side = -1, 1, 2 do
+		block(f, Vector3.new(size, 10, 4), CFrame.new(center + Vector3.new(0, 5, side * size / 2)), Color3.fromRGB(70, 68, 84), { Studs = true })
+		block(f, Vector3.new(4, 10, size), CFrame.new(center + Vector3.new(side * size / 2, 5, 0)), Color3.fromRGB(70, 68, 84), { Studs = true })
+		for k = -1, 1, 2 do
+			local corner = center + Vector3.new(side * size / 2, 0, k * size / 2)
+			block(f, Vector3.new(8, 22, 8), CFrame.new(corner + Vector3.new(0, 11, 0)), Color3.fromRGB(110, 104, 136), { Studs = true })
+			local orb = block(f, Vector3.new(4, 4, 4), CFrame.new(corner + Vector3.new(0, 24, 0)) * CFrame.Angles(math.rad(45), 0, math.rad(45)), color, { Material = Enum.Material.Neon, CanCollide = false })
+			light(orb, color, 40, 2)
+		end
+	end
+	-- Unsichtbare Decke gegen Herausspringen
+	block(f, Vector3.new(size, 2, size), CFrame.new(center + Vector3.new(0, 60, 0)), Color3.new(1, 1, 1), { Transparency = 1 })
+	local spawnCF = CFrame.new(center + Vector3.new(0, 4, size / 2 - 26)) * CFrame.Angles(0, 0, 0)
+	-- Rückportal zur Lobby
+	buildPortal(f, {
+		Id = "Back_" .. name, Label = "ZUR LOBBY", Color = Color3.fromRGB(230, 230, 240), Accent = color,
+		Destination = { Type = "Anchor", Name = "Destination_Lobby" },
+	}, CFrame.lookAt(center + Vector3.new(0, 0, size / 2 - 8), center))
+	local sign = Instance.new("BillboardGui")
+	sign.Size = UDim2.fromOffset(360, 80)
+	sign.StudsOffsetWorldSpace = Vector3.new(0, 30, 0)
+	sign.MaxDistance = 400
+	local holder = block(f, Vector3.new(1, 1, 1), CFrame.new(center), color, { Transparency = 1, CanCollide = false })
+	sign.Adornee = holder
+	sign.Parent = holder
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = UDim2.fromScale(1, 1)
+	t.Font = Enum.Font.FredokaOne
+	t.TextScaled = true
+	t.Text = title
+	t.TextColor3 = color
+	t.Parent = sign
+	local st = Instance.new("UIStroke")
+	st.Thickness = 4
+	st.Parent = t
+	return spawnCF
+end
+
+local ARENA_SPOTS = {
+	Destination_PvP = { Offset = Vector3.new(-600, 700, -2600), Color = Color3.fromRGB(255, 64, 72), Title = "PVP-ARENA" },
+	Destination_Ranked = { Offset = Vector3.new(600, 700, -2600), Color = Color3.fromRGB(170, 110, 255), Title = "RANKED-ARENA" },
+}
+
+local function ensureDestinations(lobbyCF: CFrame)
+	if not Anchors.Get("Destination_Lobby") then
+		makeAnchor("Destination_Lobby", lobbyCF)
+	end
+	for _, spec in ipairs(World.Portals) do
+		local dest = spec.Destination
+		if dest.Type == "Anchor" and dest.Name ~= "Destination_Canyon" and not Anchors.Get(dest.Name) then
+			local existing = findExisting(dest.Name)
+			if existing then
+				makeAnchor(dest.Name, CFrame.new(existing.Position + Vector3.new(0, existing.Size.Y / 2 + 4, 0)))
+			elseif ARENA_SPOTS[dest.Name] then
+				local spot = ARENA_SPOTS[dest.Name]
+				makeAnchor(dest.Name, buildArena(spec.Id, spot.Offset, spot.Color, spot.Title))
+			else
+				-- Open World PvP: in die offene Welt (Grasland, etwas abseits vom Zentrum)
+				local g = Anchors.GroundAt(140, 140)
+				makeAnchor(dest.Name, CFrame.new(g + Vector3.new(0, 4, 0)))
+			end
+		end
+	end
+end
+
 ----------------------------------------------------------------------------
 -- 5: Lobby-Teleporter – einheitlicher Steinportal-Stil, Farben je Modus
 ----------------------------------------------------------------------------
-local function buildPortal(parent: Instance, spec, cf: CFrame)
+function buildPortal(parent: Instance, spec, cf: CFrame)
 	local m = Instance.new("Model")
 	m.Name = "Portal_" .. spec.Id
 	local stoneA, stoneB = Color3.fromRGB(88, 84, 110), Color3.fromRGB(110, 104, 136)
@@ -640,6 +774,8 @@ function WorldBuilder.BuildLobbyPortals()
 	local origin = Vector3.new(base.Position.X, base.Position.Y + (spawn and (spawn :: BasePart).Size.Y / 2 or 0), base.Position.Z)
 	local look = Vector3.new(base.LookVector.X, 0, base.LookVector.Z)
 	look = look.Magnitude > 0.1 and look.Unit or Vector3.new(0, 0, -1)
+	-- Lobby-Rückkehrpunkt: vor dem Spawn, Richtung Portale
+	ensureDestinations(CFrame.new(origin + look * 14 + Vector3.new(0, 4, 0)))
 	local n = #World.Portals
 	for i, spec in ipairs(World.Portals) do
 		local anchor = Anchors.Get("PortalSpot_" .. spec.Id)
