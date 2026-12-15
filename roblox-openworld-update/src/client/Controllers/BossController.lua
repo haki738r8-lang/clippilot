@@ -1,0 +1,656 @@
+--[[
+	BossController.lua – Client-Seite der Bosse:
+	  * Obere Boss-Leiste (KORRIGIERTER Titel ohne Emoji-Ersatzkästchen)
+	  * Telegraphen + eigene VFX je Attacken-Art (synchron per Serverzeit)
+	  * Cutscenes: Intro (Kamerafahrt, Titelkarte, Brüllen), Phase 2, Sieg
+	  * Knockback/Sog auf den eigenen Charakter, Beute-Banner
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local Net = require(ReplicatedStorage.Shared.Net)
+local UI = require(ReplicatedStorage.Shared.UI.UI)
+local VFX = require(ReplicatedStorage.Shared.VFX)
+local Bosses = require(ReplicatedStorage.Shared.Config.Bosses)
+local ClientState = require(script.Parent.ClientState)
+
+local BossController = {}
+
+local player = Players.LocalPlayer
+local cutsceneActive = false
+
+local function serverNow()
+	return workspace:GetServerTimeNow()
+end
+
+local function controls()
+	local ok, c = pcall(function()
+		return require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule")):GetControls()
+	end)
+	return ok and c or nil
+end
+
+----------------------------------------------------------------------------
+-- Boss-Leiste oben (ersetzt den fehlerhaften „▯ BOSS-QUEST •“-Titel)
+----------------------------------------------------------------------------
+local bar = {}
+local function buildBar()
+	local gui = ClientState.Gui()
+	local holder = UI.New("Frame", { Name = "BossBar", BackgroundTransparency = 1, Size = UDim2.new(0.44, 0, 0, 92), Position = UDim2.new(0.5, 0, 0, 92), AnchorPoint = Vector2.new(0.5, 0), Visible = false, ZIndex = 10, Parent = gui })
+	UI.New("UISizeConstraint", { MinSize = Vector2.new(360, 92), MaxSize = Vector2.new(860, 92), Parent = holder })
+	local badge = UI.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(44, 44), Position = UDim2.fromOffset(0, 0), ZIndex = 11, Parent = holder })
+	bar.Badge = badge
+	bar.Name = UI.Label({ Text = "", Size = UDim2.new(1, -150, 0, 34), Position = UDim2.fromOffset(52, 2), XAlign = Enum.TextXAlignment.Left, ZIndex = 11, Parent = holder, StrokeThickness = 3, MaxTextSize = 32 })
+	bar.Level = UI.Label({ Text = "", Size = UDim2.new(0, 120, 0, 26), Position = UDim2.new(1, 0, 0, 6), AnchorPoint = Vector2.new(1, 0), XAlign = Enum.TextXAlignment.Right, Color = UI.Colors.Gold, ZIndex = 11, Parent = holder, MaxTextSize = 24 })
+	local back = UI.New("Frame", { BackgroundColor3 = Color3.fromRGB(12, 12, 16), Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 44), ZIndex = 11, Parent = holder })
+	UI.Corner(back, UDim.new(1, 0))
+	UI.Stroke(back, 3.5, Color3.fromRGB(240, 240, 250))
+	local lag = UI.New("Frame", { BackgroundColor3 = Color3.fromRGB(255, 240, 200), Size = UDim2.fromScale(1, 1), ZIndex = 12, Parent = back })
+	UI.Corner(lag, UDim.new(1, 0))
+	local fill = UI.New("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Size = UDim2.fromScale(1, 1), ZIndex = 13, Parent = back })
+	UI.Corner(fill, UDim.new(1, 0))
+	bar.Gradient = UI.Gradient(fill, Color3.fromRGB(200, 255, 170), Color3.fromRGB(110, 200, 80), 0)
+	bar.HP = UI.Label({ Text = "", Size = UDim2.new(1, 0, 0.8, 0), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 14, Parent = back, MaxTextSize = 24 })
+	bar.Phase = UI.Label({ Text = "PHASE 2", Size = UDim2.new(0, 120, 0, 18), Position = UDim2.new(0.5, 0, 1, -12), AnchorPoint = Vector2.new(0.5, 0), Color = Color3.fromRGB(255, 120, 100), ZIndex = 11, Parent = holder, MaxTextSize = 18 })
+	bar.Phase.Visible = false
+	bar.Holder, bar.Fill, bar.Lag = holder, fill, lag
+end
+
+local trackedBoss: string? = nil
+local function updateBar()
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local statusFolder = ReplicatedStorage:FindFirstChild("BossStatus")
+	if not hrp or not statusFolder or cutsceneActive then
+		bar.Holder.Visible = false
+		return
+	end
+	local best, bestDist = nil, math.huge
+	for _, s in ipairs(statusFolder:GetChildren()) do
+		local config = Bosses.ById[s.Name]
+		if config and s:GetAttribute("Alive") then
+			local d = (Vector3.new(s:GetAttribute("HomeX"), 0, s:GetAttribute("HomeZ")) - Vector3.new(hrp.Position.X, 0, hrp.Position.Z)).Magnitude
+			if d <= config.ArenaRadius + 10 and d < bestDist then
+				best, bestDist = s, d
+			end
+		end
+	end
+	if not best then
+		bar.Holder.Visible = false
+		trackedBoss = nil
+		return
+	end
+	local config = Bosses.ById[best.Name]
+	if trackedBoss ~= best.Name then
+		trackedBoss = best.Name
+		bar.Name.Text = config.Name
+		bar.Name.TextColor3 = config.Color:Lerp(Color3.new(1, 1, 1), 0.25)
+		bar.Level.Text = "LV " .. config.Level
+		bar.Badge:ClearAllChildren()
+		UI.GlyphIcon("Skull", config.Color, bar.Badge, 12)
+		bar.Holder.Visible = true
+		UI.PopIn(bar.Holder, 0.3)
+	end
+	bar.Holder.Visible = true
+	local hp = best:GetAttribute("Health") or 0
+	local max = best:GetAttribute("MaxHealth") or 1
+	local frac = math.clamp(hp / max, 0, 1)
+	bar.HP.Text = UI.FormatNumber(hp) .. " / " .. UI.FormatNumber(max)
+	if math.abs(bar.Fill.Size.X.Scale - frac) > 0.001 then
+		UI.Tween(bar.Fill, 0.2, { Size = UDim2.fromScale(frac, 1) })
+		task.delay(0.45, function()
+			UI.Tween(bar.Lag, 0.5, { Size = UDim2.fromScale(frac, 1) })
+		end)
+	end
+	local phase2 = best:GetAttribute("Phase") == 2
+	bar.Phase.Visible = phase2
+	if phase2 then
+		bar.Gradient.Color = ColorSequence.new(Color3.fromRGB(255, 170, 120), Color3.fromRGB(230, 70, 50))
+	else
+		bar.Gradient.Color = ColorSequence.new(Color3.fromRGB(200, 255, 170), Color3.fromRGB(110, 200, 80))
+	end
+end
+
+----------------------------------------------------------------------------
+-- Attacken-VFX
+----------------------------------------------------------------------------
+local function rising(position: Vector3, color: Color3, height: number, width: number, life: number, pointed: boolean?)
+	local p = VFX.Part({ Material = Enum.Material.SmoothPlastic, Color = color, Size = Vector3.new(width, height, width), CFrame = CFrame.new(position - Vector3.new(0, height / 2 + 0.5, 0)) * CFrame.Angles(0, math.random() * 6, 0), Life = life + 0.6 })
+	VFX.Tween(p, 0.14, { CFrame = CFrame.new(position + Vector3.new(0, height / 2 - 0.5, 0)) * p.CFrame.Rotation }, Enum.EasingStyle.Back)
+	if pointed then
+		local tip = VFX.Part({ Material = Enum.Material.SmoothPlastic, Color = color:Lerp(Color3.new(1, 1, 1), 0.2), Size = Vector3.new(width * 0.7, width * 0.7, width * 0.7), CFrame = CFrame.new(position - Vector3.new(0, 1, 0)), Life = life + 0.6 })
+		VFX.Tween(tip, 0.14, { CFrame = CFrame.new(position + Vector3.new(0, height, 0)) * CFrame.Angles(math.rad(45), 0, math.rad(45)) }, Enum.EasingStyle.Back)
+		task.delay(life, function()
+			VFX.Tween(tip, 0.4, { CFrame = CFrame.new(position - Vector3.new(0, 2, 0)), Transparency = 1 })
+		end)
+	end
+	task.delay(life, function()
+		VFX.Tween(p, 0.4, { CFrame = CFrame.new(position - Vector3.new(0, height / 2 + 1, 0)) * p.CFrame.Rotation, Transparency = 1 })
+	end)
+	return p
+end
+
+local Impact = {}
+
+function Impact.Circle(kind: string, shape, color: Color3, data)
+	local c = shape.Center
+	if kind == "Meteors" then
+		VFX.Projectile(c + Vector3.new(math.random(-20, 20), 90, math.random(-20, 20)), c, color, 4, 0.35, function()
+			VFX.Shockwave(c, color, shape.Radius, 0.5)
+			VFX.Burst(c + Vector3.new(0, 1, 0), { Color = color, Count = 40, Speed = NumberRange.new(15, 35), Texture = VFX.Textures.Fire, StartSize = 3, Lifetime = 0.8 })
+			VFX.Debris(c, { color, Color3.fromRGB(60, 50, 50) }, 6, 45)
+			VFX.Shake(1.2, 0.25)
+			if data.Burn then
+				VFX.Burst(c, { Texture = VFX.Textures.Fire, Color = Color3.fromRGB(255, 120, 30), Count = 25, Lifetime = 2, Speed = NumberRange.new(1, 4), Spread = Vector2.new(40, 40), Acceleration = Vector3.new(0, 6, 0), StartSize = 4 })
+			end
+		end)
+	elseif kind == "Roots" then
+		for i = 1, 7 do
+			local a = i / 7 * math.pi * 2
+			rising(c + Vector3.new(math.cos(a), 0, math.sin(a)) * shape.Radius * 0.55, color, math.random(5, 9), 1.4, 1.4, true)
+		end
+		rising(c, color:Lerp(Color3.new(0, 0, 0), 0.2), 10, 2.2, 1.4, true)
+		VFX.Shockwave(c, color, shape.Radius, 0.4)
+		VFX.Shake(0.8, 0.2)
+	elseif kind == "Spikes" then
+		rising(c, color, math.random(6, 9), shape.Radius * 0.8, 0.9, true)
+		VFX.Burst(c, { Color = color, Count = 12, Speed = NumberRange.new(8, 16), StartSize = 1.5, Lifetime = 0.6 })
+		VFX.Shake(0.4, 0.1)
+	elseif kind == "Cloud" then
+		local life = data.Duration or 5
+		VFX.Burst(c + Vector3.new(0, 2, 0), {
+			Texture = VFX.Textures.Smoke, Color = color, Count = 60, Lifetime = life, Speed = NumberRange.new(1, 3),
+			Spread = Vector2.new(90, 90), Acceleration = Vector3.new(0, 0.6, 0), StartSize = shape.Radius * 0.7, LightEmission = 0.3,
+			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(0.8, 0.6), NumberSequenceKeypoint.new(1, 1) }),
+		})
+		local zone = VFX.Part({ Shape = Enum.PartType.Cylinder, Color = color, Transparency = 0.55, Size = Vector3.new(0.3, shape.Radius * 2, shape.Radius * 2), CFrame = CFrame.new(c + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90)), Life = life + 0.5 })
+		task.delay(life - 0.5, function()
+			VFX.Tween(zone, 0.5, { Transparency = 1 })
+		end)
+	elseif kind == "Vortex" then
+		VFX.Vortex(c, color, shape.Radius * 0.5, data.Duration or 3)
+	else -- Slam / Leap
+		VFX.Shockwave(c, color, shape.Radius * 1.1, 0.6, 0.6)
+		VFX.Shockwave(c, Color3.new(1, 1, 1), shape.Radius * 0.6, 0.35, 0.3)
+		VFX.Debris(c, { Color3.fromRGB(120, 110, 100), color }, 14, 55)
+		VFX.Burst(c + Vector3.new(0, 1, 0), { Texture = VFX.Textures.Smoke, Color = Color3.fromRGB(200, 190, 170), Count = 30, StartSize = 6, Lifetime = 1.4, Speed = NumberRange.new(10, 24), Spread = Vector2.new(90, 10), LightEmission = 0 })
+		VFX.Pillar(c, color, 18, 6, 0.6)
+		VFX.Shake(2, 0.4)
+	end
+end
+
+function Impact.Ring(shape, color: Color3)
+	local c = shape.Center
+	local mid = (shape.Inner + shape.Outer) / 2
+	local count = math.floor(mid * 0.9)
+	for i = 1, count do
+		local a = i / count * math.pi * 2
+		local p = c + Vector3.new(math.cos(a) * mid, 0, math.sin(a) * mid)
+		local petal = VFX.Part({ Color = color, Size = Vector3.new(1.6, 0.4, shape.Outer - shape.Inner), CFrame = CFrame.new(p + Vector3.new(0, 0.5, 0)) * CFrame.Angles(0, -a + math.pi / 2, 0), Life = 0.8 })
+		VFX.Tween(petal, 0.6, { CFrame = petal.CFrame * CFrame.new(0, 3, 0) * CFrame.Angles(math.random() * 2, 0, 0), Transparency = 1 })
+	end
+	VFX.Shockwave(c, color, shape.Outer, 0.5, 0.8)
+	VFX.Shake(0.7, 0.2)
+end
+
+function Impact.Cone(shape, color: Color3)
+	local dir = Vector3.new(shape.Direction.X, 0, shape.Direction.Z).Unit
+	local base = CFrame.lookAt(shape.Origin + Vector3.new(0, 2.5, 0), shape.Origin + Vector3.new(0, 2.5, 0) + dir)
+	local half = math.rad(shape.Angle) / 2
+	for i = 0, 8 do
+		local a = -half + (half * 2) * (i / 8)
+		task.delay(i * 0.02, function()
+			local slash = VFX.Part({ Color = color:Lerp(Color3.new(1, 1, 1), 0.3), Size = Vector3.new(0.6, 0.4, shape.Range * 0.9), CFrame = base * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, -shape.Range * 0.45), Life = 0.4 })
+			VFX.Tween(slash, 0.3, { Transparency = 1, Size = Vector3.new(0.1, 0.1, shape.Range) })
+		end)
+	end
+	VFX.Burst(shape.Origin + dir * shape.Range * 0.5 + Vector3.new(0, 2, 0), { Color = color, Count = 25, Speed = NumberRange.new(10, 25), Lifetime = 0.6 })
+	VFX.Shake(0.6, 0.15)
+end
+
+function Impact.Line(kind: string, shape, color: Color3)
+	local dir = Vector3.new(shape.Direction.X, 0, shape.Direction.Z).Unit
+	if kind == "Projectile" then
+		VFX.Projectile(shape.Origin + Vector3.new(0, 4, 0), shape.Origin + dir * shape.Length + Vector3.new(0, 2, 0), color, 2.4, 0.45, function()
+			VFX.Burst(shape.Origin + dir * shape.Length, { Color = color, Count = 18, Lifetime = 0.6 })
+		end)
+	else -- Charge: Staubspur
+		for i = 0, 10 do
+			task.delay(i * 0.05, function()
+				local p = shape.Origin + dir * shape.Length * (i / 10)
+				VFX.Burst(p + Vector3.new(0, 1, 0), { Texture = VFX.Textures.Smoke, Color = color, Count = 6, StartSize = 5, Lifetime = 1, Speed = NumberRange.new(3, 8), Spread = Vector2.new(60, 20), LightEmission = 0 })
+			end)
+		end
+		VFX.Shake(1, 0.5)
+	end
+end
+
+local function beams(data, color: Color3)
+	local center = data.Center
+	local parts = {}
+	for i = 1, data.Beams do
+		local b = VFX.Part({ Color = color, Size = Vector3.new(data.Width * 0.6, 3, data.Range), Transparency = 0.15, Life = data.Duration + 0.5 })
+		local glow = VFX.Part({ Material = Enum.Material.ForceField, Color = color:Lerp(Color3.new(1, 1, 1), 0.4), Size = Vector3.new(data.Width, 5, data.Range), Transparency = 0.2, Life = data.Duration + 0.5 })
+		VFX.Light(b, color, 20, 3)
+		parts[i] = { b, glow }
+	end
+	local orb = VFX.Part({ Shape = Enum.PartType.Ball, Color = color, Size = Vector3.one * 7, CFrame = CFrame.new(center + Vector3.new(0, 3, 0)), Life = data.Duration + 0.5 })
+	VFX.Light(orb, color, 40, 4)
+	local t0 = os.clock()
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		local elapsed = os.clock() - t0
+		if elapsed > data.Duration then
+			conn:Disconnect()
+			for _, pair in ipairs(parts) do
+				VFX.Tween(pair[1], 0.3, { Transparency = 1 })
+				VFX.Tween(pair[2], 0.3, { Transparency = 1 })
+			end
+			VFX.Tween(orb, 0.3, { Transparency = 1, Size = Vector3.one * 12 })
+			return
+		end
+		for i, pair in ipairs(parts) do
+			local ang = math.rad(data.StartAngle + data.RotSpeed * elapsed + (i - 1) * (360 / data.Beams))
+			local dir = Vector3.new(math.cos(ang), 0, math.sin(ang))
+			local cf = CFrame.lookAt(center + Vector3.new(0, 2, 0) + dir * data.Range / 2, center + Vector3.new(0, 2, 0) + dir * data.Range)
+			local flicker = 1 + math.sin(elapsed * 40 + i) * 0.08
+			pair[1].CFrame = cf
+			pair[1].Size = Vector3.new(data.Width * 0.6 * flicker, 3, data.Range)
+			pair[2].CFrame = cf
+		end
+	end)
+end
+
+local function onTelegraph(data)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local origin = data.Shapes[1] and (data.Shapes[1].Center or data.Shapes[1].Origin)
+	if hrp and origin and (hrp.Position - origin).Magnitude > 400 then
+		return -- zu weit weg
+	end
+	local color = data.Color or Color3.new(1, 0.3, 0.3)
+	local lead = math.max(0.05, data.ImpactAt - serverNow())
+	-- Angriffsname kurz über der Boss-Leiste einblenden
+	if bar.Holder and bar.Holder.Visible and data.AttackName then
+		local flash = UI.Label({ Text = data.AttackName, Size = UDim2.new(1, 0, 0, 26), Position = UDim2.new(0.5, 0, 1, 6), AnchorPoint = Vector2.new(0.5, 0), Color = color:Lerp(Color3.new(1, 1, 1), 0.3), ZIndex = 15, Parent = bar.Holder, MaxTextSize = 24 })
+		task.delay(lead + 0.4, function()
+			flash:Destroy()
+		end)
+	end
+	-- Lade-Aura am Boss
+	local boss = data.Boss
+	if boss and boss.PrimaryPart then
+		local pos = boss.PrimaryPart.Position
+		VFX.Burst(pos, { Color = color, Count = 30, Speed = NumberRange.new(-14, -8), Spread = Vector2.new(180, 180), Lifetime = lead, StartSize = 1.4, Acceleration = Vector3.zero })
+	end
+	for _, shape in ipairs(data.Shapes) do
+		local delayExtra = shape.Delay or 0
+		if data.Kind == "Beams" then
+			VFX.Telegraph({ Kind = "Circle", Center = shape.Center, Radius = data.Range }, color, lead)
+			-- Strahl-Vorschau: dünne Linien in Startrichtung
+			for i = 1, data.Beams do
+				local ang = math.rad(data.StartAngle + (i - 1) * (360 / data.Beams))
+				local dir = Vector3.new(math.cos(ang), 0, math.sin(ang))
+				VFX.Telegraph({ Kind = "Line", Origin = shape.Center, Direction = dir, Length = data.Range, Width = data.Width }, color, lead)
+			end
+		else
+			VFX.Telegraph(shape, color, lead + delayExtra)
+		end
+		task.delay(lead + delayExtra, function()
+			if shape.Kind == "Circle" and data.Kind ~= "Beams" then
+				Impact.Circle(data.Kind, shape, color, data)
+			elseif shape.Kind == "Ring" then
+				Impact.Ring(shape, color)
+			elseif shape.Kind == "Cone" then
+				for h = 1, (data.Hits or 1) do
+					task.delay((h - 1) * (data.HitGap or 0.4), function()
+						Impact.Cone(shape, color)
+					end)
+				end
+			elseif shape.Kind == "Line" then
+				Impact.Line(data.Kind, shape, color)
+			end
+		end)
+	end
+	if data.Kind == "Beams" then
+		task.delay(lead, function()
+			beams(data, color)
+		end)
+	end
+end
+
+----------------------------------------------------------------------------
+-- Cutscenes
+----------------------------------------------------------------------------
+local function letterbox(on: boolean)
+	local overlay = ClientState.OverlayGui("OpenWorldCutscene", 60)
+	local top = overlay:FindFirstChild("Top") :: Frame?
+	local bottom = overlay:FindFirstChild("Bottom") :: Frame?
+	if not top then
+		top = UI.New("Frame", { Name = "Top", BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, Size = UDim2.new(1, 0, 0.12, 0), Position = UDim2.fromScale(0, -0.12), Parent = overlay })
+		bottom = UI.New("Frame", { Name = "Bottom", BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, Size = UDim2.new(1, 0, 0.12, 0), Position = UDim2.fromScale(0, 1), Parent = overlay })
+	end
+	UI.Tween(top :: Frame, 0.45, { Position = on and UDim2.fromScale(0, 0) or UDim2.fromScale(0, -0.12) })
+	UI.Tween(bottom :: Frame, 0.45, { Position = on and UDim2.fromScale(0, 0.88) or UDim2.fromScale(0, 1) })
+	return overlay
+end
+
+local function titleCard(overlay: ScreenGui, config, subtitle: string?, color: Color3?)
+	local c = color or config.Color
+	local card = UI.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0.6, 0, 0, 150), Position = UDim2.new(-0.6, 0, 0.62, 0), Parent = overlay })
+	local line = UI.New("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Size = UDim2.new(1, 0, 0, 6), Position = UDim2.fromOffset(0, 104), Parent = card })
+	UI.New("UIGradient", { Color = ColorSequence.new(c, c:Lerp(Color3.new(1, 1, 1), 0.6)), Transparency = NumberSequence.new(0, 1), Parent = line })
+	local name = UI.Label({ Text = "", Size = UDim2.new(1, 0, 0, 80), Position = UDim2.fromOffset(40, 20), XAlign = Enum.TextXAlignment.Left, Color = c:Lerp(Color3.new(1, 1, 1), 0.2), Parent = card, StrokeThickness = 4, MaxTextSize = 72 })
+	UI.New("UIGradient", { Color = ColorSequence.new(Color3.new(1, 1, 1), c), Rotation = 90, Parent = name })
+	UI.Label({ Text = subtitle or (config.Epithet .. "  ·  LV " .. config.Level), Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(44, 114), XAlign = Enum.TextXAlignment.Left, Color = Color3.fromRGB(235, 235, 245), Parent = card, MaxTextSize = 28 })
+	UI.Tween(card, 0.5, { Position = UDim2.new(0, 0, 0.62, 0) }, Enum.EasingStyle.Back)
+	task.spawn(function()
+		local full = config.Name
+		for i = 1, utf8.len(full) or #full do
+			local ok, prefix = pcall(function()
+				return string.sub(full, 1, utf8.offset(full, i + 1) - 1)
+			end)
+			name.Text = ok and prefix or full
+			task.wait(0.04)
+		end
+		name.Text = full
+	end)
+	return card
+end
+
+local function withCutscene(duration: number, fn: (camera: Camera, finish: () -> ()) -> ())
+	if cutsceneActive then
+		return
+	end
+	cutsceneActive = true
+	local cam = workspace.CurrentCamera
+	local ctl = controls()
+	if ctl then
+		ctl:Disable()
+	end
+	local savedType = cam.CameraType
+	cam.CameraType = Enum.CameraType.Scriptable
+	local finished = false
+	local function finish()
+		if finished then
+			return
+		end
+		finished = true
+		cam.CameraType = savedType == Enum.CameraType.Scriptable and Enum.CameraType.Custom or savedType
+		if ctl then
+			ctl:Enable()
+		end
+		letterbox(false)
+		cutsceneActive = false
+	end
+	-- Überspringen-Button
+	local overlay = letterbox(true)
+	local skip = UI.Button({ Text = "Überspringen", Color = Color3.fromRGB(70, 72, 96), Size = UDim2.fromOffset(170, 44), Position = UDim2.new(1, -24, 1, -24), AnchorPoint = Vector2.new(1, 1), ZIndex = 70, Parent = overlay, OnClick = finish })
+	task.spawn(fn, cam, finish)
+	task.delay(duration, finish)
+	task.spawn(function()
+		while not finished do
+			task.wait(0.1)
+		end
+		skip:Destroy()
+	end)
+end
+
+local function tweenCam(cam: Camera, cf: CFrame, time: number, style: Enum.EasingStyle?)
+	local t = TweenService:Create(cam, TweenInfo.new(time, style or Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { CFrame = cf })
+	t:Play()
+	return t
+end
+
+local function playIntro(data)
+	local config = Bosses.ById[data.BossId]
+	local boss: Model? = data.Boss
+	if not config or not boss or not boss.Parent then
+		return
+	end
+	withCutscene(5.6, function(cam, finish)
+		local cf, size = boss:GetBoundingBox()
+		local center = cf.Position
+		local feet = center - Vector3.new(0, size.Y / 2, 0)
+		local look = boss.PrimaryPart and boss.PrimaryPart.CFrame.LookVector or Vector3.new(0, 0, -1)
+		local dist = math.max(size.X, size.Z) * 1.6 + 14
+		-- Shot 1: tiefe Kamera, Fahrt nach vorn
+		cam.CFrame = CFrame.lookAt(feet + look * dist * 1.4 + Vector3.new(-dist * 0.5, 4, 0), center)
+		tweenCam(cam, CFrame.lookAt(feet + look * dist + Vector3.new(-dist * 0.25, 6, 0), center + Vector3.new(0, size.Y * 0.1, 0)), 1.6)
+		-- Bodenrisse in Bossfarbe
+		for i = 1, 10 do
+			local a = i / 10 * math.pi * 2
+			local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+			local crack = VFX.Part({ Color = config.Color, Size = Vector3.new(0.6, 0.2, 0.5), CFrame = CFrame.lookAt(feet + dir * 3 + Vector3.new(0, 0.3, 0), feet + dir * 10 + Vector3.new(0, 0.3, 0)), Life = 5 })
+			VFX.Tween(crack, 1.2, { Size = Vector3.new(0.6, 0.2, 22), CFrame = CFrame.lookAt(feet + dir * 14 + Vector3.new(0, 0.3, 0), feet + dir * 30 + Vector3.new(0, 0.3, 0)) })
+			task.delay(4, function()
+				VFX.Tween(crack, 1, { Transparency = 1 })
+			end)
+		end
+		VFX.Burst(feet + Vector3.new(0, 1, 0), { Texture = VFX.Textures.Smoke, Color = Color3.fromRGB(200, 190, 170), Count = 40, StartSize = 7, Lifetime = 2, Speed = NumberRange.new(8, 18), Spread = Vector2.new(90, 10), LightEmission = 0 })
+		task.wait(1.6)
+		if not cutsceneActive then
+			return
+		end
+		-- Shot 2: Nahaufnahme Kopf + Brüllen
+		local head = center + Vector3.new(0, size.Y * 0.32, 0)
+		cam.CFrame = CFrame.lookAt(head + look * (dist * 0.55) + Vector3.new(0, -2, 0), head)
+		tweenCam(cam, CFrame.lookAt(head + look * (dist * 0.42) + Vector3.new(0, -3, 0), head), 2)
+		task.wait(0.35)
+		for k = 0, 2 do
+			task.delay(k * 0.22, function()
+				VFX.Shockwave(feet, config.Color, 30 + k * 18, 0.7, 1)
+			end)
+		end
+		VFX.Pillar(feet + look * -6, config.Color, 70, 10, 1.6)
+		VFX.Flash(config.Color, 1.2, 0.8)
+		VFX.Shake(3.2, 1.2)
+		VFX.Burst(head, { Color = config.Color, Count = 80, Speed = NumberRange.new(20, 45), StartSize = 2, Lifetime = 1.4 })
+		local overlay = ClientState.OverlayGui("OpenWorldCutscene", 60)
+		local card = titleCard(overlay, config)
+		task.wait(2)
+		if not cutsceneActive then
+			card:Destroy()
+			return
+		end
+		-- Shot 3: zurück hinter den Spieler
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hrp then
+			local back = hrp.Position - (center - hrp.Position).Unit * 14 + Vector3.new(0, 7, 0)
+			tweenCam(cam, CFrame.lookAt(back, center), 1.2)
+		end
+		task.wait(1.3)
+		UI.Tween(card, 0.4, { Position = UDim2.new(-0.6, 0, 0.62, 0) })
+		task.delay(0.5, function()
+			card:Destroy()
+		end)
+		finish()
+	end)
+end
+
+local function playPhase2(data)
+	local config = Bosses.ById[data.BossId]
+	local boss: Model? = data.Boss
+	if not config or not boss or not boss.Parent then
+		return
+	end
+	withCutscene(2.8, function(cam, finish)
+		local cf, size = boss:GetBoundingBox()
+		local center = cf.Position
+		local feet = center - Vector3.new(0, size.Y / 2, 0)
+		local start = cam.CFrame
+		local dir = (start.Position - center)
+		dir = Vector3.new(dir.X, 0, dir.Z).Unit
+		tweenCam(cam, CFrame.lookAt(center + dir * (size.Y * 0.9) + Vector3.new(0, size.Y * 0.15, 0), center + Vector3.new(0, size.Y * 0.2, 0)), 0.5, Enum.EasingStyle.Quart)
+		VFX.Flash(Color3.fromRGB(255, 90, 70), 1.5, 1.2)
+		VFX.Pillar(feet, config.Color, 90, size.X * 0.8, 2.2)
+		VFX.Shake(4, 1.6)
+		for k = 0, 3 do
+			task.delay(0.2 + k * 0.3, function()
+				VFX.Shockwave(feet, k % 2 == 0 and config.Color or Color3.fromRGB(255, 80, 60), 40 + k * 15, 0.8, 1.2)
+			end)
+		end
+		-- Wut-Aura dauerhaft am Boss (lokal)
+		if boss.PrimaryPart and not boss.PrimaryPart:FindFirstChild("RageAura") then
+			local att = Instance.new("Attachment")
+			att.Name = "RageAura"
+			att.Parent = boss.PrimaryPart
+			local pe = Instance.new("ParticleEmitter")
+			pe.Texture = VFX.Textures.Fire
+			pe.Color = ColorSequence.new(config.Color, Color3.fromRGB(255, 60, 40))
+			pe.Size = NumberSequence.new(size.X * 0.25, 0)
+			pe.Transparency = NumberSequence.new(0.3, 1)
+			pe.Rate = 30
+			pe.Lifetime = NumberRange.new(0.8, 1.4)
+			pe.Speed = NumberRange.new(6, 12)
+			pe.SpreadAngle = Vector2.new(180, 180)
+			pe.LightEmission = 0.8
+			pe.Parent = att
+			local l = Instance.new("PointLight")
+			l.Color = Color3.fromRGB(255, 80, 60)
+			l.Range = 30
+			l.Brightness = 2
+			l.Parent = att
+		end
+		local overlay = ClientState.OverlayGui("OpenWorldCutscene", 60)
+		local card = titleCard(overlay, config, "WUTENTBRANNT  ·  PHASE 2", Color3.fromRGB(255, 90, 70))
+		task.wait(2.2)
+		tweenCam(cam, start, 0.5)
+		task.wait(0.5)
+		card:Destroy()
+		finish()
+	end)
+end
+
+local function playDefeat(data)
+	local config = Bosses.ById[data.BossId]
+	local boss: Model? = data.Boss
+	if not config or not boss or not boss.Parent then
+		return
+	end
+	withCutscene(4, function(cam, finish)
+		local cf, size = boss:GetBoundingBox()
+		local center = cf.Position
+		local radius = math.max(size.X, size.Z) * 1.3 + 16
+		local t0 = os.clock()
+		local conn
+		conn = RunService.RenderStepped:Connect(function()
+			local t = os.clock() - t0
+			if t > 3.6 or not cutsceneActive then
+				conn:Disconnect()
+				return
+			end
+			local a = t * 0.45
+			cam.CFrame = CFrame.lookAt(center + Vector3.new(math.cos(a) * radius, size.Y * 0.25, math.sin(a) * radius), center)
+		end)
+		task.wait(1.2)
+		-- Zerfall: Teile verblassen, Lichtexplosion
+		VFX.Flash(Color3.new(1, 1, 1), 1.6, 1)
+		VFX.Pillar(center - Vector3.new(0, size.Y / 2, 0), config.Color, 120, size.X, 2)
+		VFX.Burst(center, { Color = config.Color, Count = 120, Speed = NumberRange.new(20, 60), StartSize = 2.5, Lifetime = 1.8 })
+		VFX.Shake(2.5, 1)
+		for _, p in ipairs(boss:GetDescendants()) do
+			if p:IsA("BasePart") and p.Transparency < 1 then
+				task.delay(math.random() * 0.8, function()
+					if p.Parent then
+						local start = os.clock()
+						while os.clock() - start < 0.6 and p.Parent do
+							p.LocalTransparencyModifier = (os.clock() - start) / 0.6
+							task.wait()
+						end
+						if p.Parent then
+							p.LocalTransparencyModifier = 1
+						end
+					end
+				end)
+			end
+		end
+		VFX.Debris(center, { config.Color, config.AccentColor }, 24, 60)
+		local overlay = ClientState.OverlayGui("OpenWorldCutscene", 60)
+		local card = titleCard(overlay, config, "BESIEGT!", UI.Colors.Gold)
+		task.wait(2.2)
+		card:Destroy()
+		finish()
+	end)
+end
+
+----------------------------------------------------------------------------
+-- Beute-Banner
+----------------------------------------------------------------------------
+local function rewardBanner(data)
+	local config = Bosses.ById[data.BossId]
+	task.wait(cutsceneActive and 3 or 0.5)
+	local gui = ClientState.Gui()
+	local holder, body = UI.Panel({ Size = UDim2.fromOffset(460, 230), Position = UDim2.fromScale(0.5, 0.42), Top = Color3.fromRGB(60, 52, 30), Bottom = Color3.fromRGB(30, 26, 16), StrokeColor = UI.Colors.Gold, ZIndex = 40, Parent = gui })
+	UI.Label({ Text = "BOSS BESIEGT", Size = UDim2.new(1, 0, 0, 44), Position = UDim2.fromOffset(0, 12), Color = UI.Colors.Gold, ZIndex = 41, Parent = body, MaxTextSize = 38 })
+	UI.Label({ Text = config and config.Name or "", Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 56), ZIndex = 41, Parent = body, MaxTextSize = 24, Color = config and config.Color or UI.Colors.Text })
+	local rows = {
+		{ "Coin", UI.Colors.Coins, "+" .. UI.FormatNumber(data.Coins) .. " Münzen" },
+		{ "Gem", UI.Colors.Gems, "+" .. UI.FormatNumber(data.Gems) .. " Edelsteine" },
+		{ "Star", Color3.fromRGB(140, 220, 255), "+" .. UI.FormatNumber(data.XP) .. " XP" },
+		{ "Rank", Color3.fromRGB(200, 150, 255), "+" .. data.RankPoints .. " Rangpunkte" },
+	}
+	for i, r in ipairs(rows) do
+		local col = (i - 1) % 2
+		local row = (i - 1) // 2
+		local cell = UI.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(200, 40), Position = UDim2.fromOffset(24 + col * 212, 96 + row * 48), ZIndex = 41, Parent = body })
+		local ic = UI.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(36, 36), ZIndex = 42, Parent = cell })
+		UI.GlyphIcon(r[1], r[2], ic, 42)
+		UI.Label({ Text = r[3], Size = UDim2.new(1, -44, 1, 0), Position = UDim2.fromOffset(44, 0), XAlign = Enum.TextXAlignment.Left, ZIndex = 42, Parent = cell, MaxTextSize = 22 })
+		cell.Visible = false
+		task.delay(0.3 + i * 0.15, function()
+			cell.Visible = true
+			UI.PopIn(cell, 0.3)
+		end)
+	end
+	UI.Label({ Text = string.format("Dein Schaden: %s (%d %%)", UI.FormatNumber(data.Damage), math.floor(data.Share * 100 + 0.5)), Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 1, -32), ZIndex = 41, Parent = body, MaxTextSize = 18, Color = UI.Colors.TextDim })
+	UI.PopIn(holder, 0.4)
+	task.delay(5.5, function()
+		UI.PopOut(holder, 0.3, function()
+			holder:Destroy()
+		end)
+	end)
+end
+
+function BossController.Init()
+	buildBar()
+	Net.Event("BossTelegraph").OnClientEvent:Connect(onTelegraph)
+	Net.Event("BossCutscene").OnClientEvent:Connect(function(data)
+		if data.Kind == "Intro" then
+			playIntro(data)
+		elseif data.Kind == "Phase2" then
+			playPhase2(data)
+		elseif data.Kind == "Defeat" then
+			playDefeat(data)
+		end
+	end)
+	Net.Event("BossReward").OnClientEvent:Connect(function(data)
+		task.spawn(rewardBanner, data)
+	end)
+	Net.Event("Knockback").OnClientEvent:Connect(function(data)
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not hrp or typeof(data.Velocity) ~= "Vector3" then
+			return
+		end
+		if data.Pull then
+			hrp.AssemblyLinearVelocity = hrp.AssemblyLinearVelocity:Lerp(Vector3.new(data.Velocity.X, hrp.AssemblyLinearVelocity.Y, data.Velocity.Z), 0.6)
+		else
+			hrp.AssemblyLinearVelocity = data.Velocity
+			VFX.Shake(1.5, 0.3)
+			VFX.Flash(Color3.fromRGB(255, 120, 120), 0.6, 0.3)
+		end
+	end)
+	task.spawn(function()
+		while true do
+			pcall(updateBar)
+			task.wait(0.2)
+		end
+	end)
+end
+
+return BossController

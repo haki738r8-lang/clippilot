@@ -1,0 +1,17 @@
+{
+  "name": "OpenWorldUpdate",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" }
+    },
+    "ServerScriptService": {
+      "OpenWorldServer": { "$path": "src/server" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "OpenWorldClient": { "$path": "src/client" }
+      }
+    }
+  }
+}

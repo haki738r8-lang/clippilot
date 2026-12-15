@@ -1,0 +1,225 @@
+--[[
+	PlayerData.lua – Sichere Speicherung (DataStore) mit Session-Lock,
+	Retry/Backoff, Autosave, BindToClose und Schema-Migration.
+]]
+
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
+
+local PlayerData = {}
+
+local STORE_NAME = "OpenWorldUpdate_Profiles_v1"
+local SCHEMA_VERSION = 1
+local AUTOSAVE_INTERVAL = 120
+local LOCK_EXPIRE = 1800 -- Sekunden: verwaiste Locks (Server-Crash) werden danach übernommen
+local MAX_RETRIES = 5
+
+local DEFAULT_PROFILE = {
+	Version = SCHEMA_VERSION,
+	Coins = 500,
+	Gems = 10,
+	XP = 0,
+	RankPoints = 0,
+	Items = {}, -- [itemId] = Anzahl
+	GolemClaims = {}, -- [golemId] = "YYYY-MM-DD"
+	GolemBlessing = "", -- Tag der letzten Runensegnung
+	ChestClaims = {}, -- [chestId] = unix-Zeit
+	BossKills = {}, -- [bossId] = Anzahl
+	Boosts = {}, -- [stat] = { Multiplier, Expires }
+	Stats = { CardsOpened = 0, PvPWins = 0 },
+}
+
+local store = nil
+local okStore, storeErr = pcall(function()
+	store = DataStoreService:GetDataStore(STORE_NAME)
+end)
+if not okStore then
+	warn("[PlayerData] DataStore nicht verfügbar (Studio ohne API-Zugriff?):", storeErr)
+end
+
+local profiles: { [Player]: { [string]: any } } = {}
+local loadedEvent = Instance.new("BindableEvent")
+local changedEvent = Instance.new("BindableEvent")
+PlayerData.Loaded = loadedEvent.Event -- (player, profile)
+PlayerData.Changed = changedEvent.Event -- (player, profile)
+
+local function deepCopy(t)
+	local c = {}
+	for k, v in pairs(t) do
+		c[k] = type(v) == "table" and deepCopy(v) or v
+	end
+	return c
+end
+
+local function reconcile(data, template)
+	for k, v in pairs(template) do
+		if data[k] == nil then
+			data[k] = type(v) == "table" and deepCopy(v) or v
+		elseif type(v) == "table" and type(data[k]) == "table" then
+			reconcile(data[k], v)
+		end
+	end
+end
+
+local function migrate(data)
+	data.Version = data.Version or 0
+	-- Beispiel für spätere Migrationen:
+	-- if data.Version < 2 then ... data.Version = 2 end
+	data.Version = SCHEMA_VERSION
+	return data
+end
+
+local function withRetries(fn)
+	local delay = 1
+	for attempt = 1, MAX_RETRIES do
+		local ok, result = pcall(fn)
+		if ok then
+			return true, result
+		end
+		warn(string.format("[PlayerData] Versuch %d fehlgeschlagen: %s", attempt, tostring(result)))
+		if attempt < MAX_RETRIES then
+			task.wait(delay)
+			delay = math.min(delay * 2, 16)
+		end
+	end
+	return false, nil
+end
+
+local function key(player: Player)
+	return "Player_" .. player.UserId
+end
+
+local function loadProfile(player: Player)
+	if not store then
+		local p = deepCopy(DEFAULT_PROFILE)
+		return p
+	end
+	local jobId = game.JobId ~= "" and game.JobId or ("Studio_" .. HttpService:GenerateGUID(false))
+	for _ = 1, 6 do
+		local lockedElsewhere = false
+		local ok, data = withRetries(function()
+			return store:UpdateAsync(key(player), function(old)
+				lockedElsewhere = false
+				old = old or deepCopy(DEFAULT_PROFILE)
+				local lock = old._lock
+				if lock and lock.JobId ~= jobId and os.time() - (lock.Time or 0) < LOCK_EXPIRE then
+					lockedElsewhere = true
+					return nil -- nicht schreiben
+				end
+				old._lock = { JobId = jobId, Time = os.time() }
+				return old
+			end)
+		end)
+		if not ok then
+			return nil
+		end
+		if not lockedElsewhere and data then
+			data._lock = nil
+			reconcile(data, DEFAULT_PROFILE)
+			return migrate(data)
+		end
+		-- anderer Server hält noch das Profil (z. B. Serverwechsel): kurz warten
+		task.wait(5)
+		if not player.Parent then
+			return nil
+		end
+	end
+	return nil
+end
+
+local function saveProfile(player: Player, release: boolean)
+	local profile = profiles[player]
+	if not profile or not store then
+		return true
+	end
+	local jobId = game.JobId ~= "" and game.JobId or "Studio"
+	local snapshot = deepCopy(profile)
+	local ok = withRetries(function()
+		store:UpdateAsync(key(player), function(old)
+			if old and old._lock and old._lock.JobId ~= jobId and game.JobId ~= "" then
+				-- Profil wurde von anderem Server übernommen: nicht überschreiben
+				return nil
+			end
+			snapshot._lock = (not release) and { JobId = jobId, Time = os.time() } or nil
+			return snapshot
+		end)
+	end)
+	return ok
+end
+
+function PlayerData.Get(player: Player)
+	return profiles[player]
+end
+
+-- Wartet bis das Profil geladen ist (max. timeout)
+function PlayerData.WaitFor(player: Player, timeout: number?)
+	local deadline = os.clock() + (timeout or 20)
+	while not profiles[player] and player.Parent and os.clock() < deadline do
+		task.wait(0.1)
+	end
+	return profiles[player]
+end
+
+function PlayerData.MarkChanged(player: Player)
+	local p = profiles[player]
+	if p then
+		changedEvent:Fire(player, p)
+	end
+end
+
+local function onPlayerAdded(player: Player)
+	local profile = loadProfile(player)
+	if not player.Parent then
+		return
+	end
+	if not profile then
+		player:Kick("Deine Spieldaten konnten nicht geladen werden. Bitte versuche es gleich erneut.")
+		return
+	end
+	profiles[player] = profile
+	loadedEvent:Fire(player, profile)
+end
+
+local function onPlayerRemoving(player: Player)
+	if profiles[player] then
+		saveProfile(player, true)
+		profiles[player] = nil
+	end
+end
+
+function PlayerData.Init()
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
+	for _, p in ipairs(Players:GetPlayers()) do
+		task.spawn(onPlayerAdded, p)
+	end
+	task.spawn(function()
+		while true do
+			task.wait(AUTOSAVE_INTERVAL)
+			for player in pairs(profiles) do
+				task.spawn(saveProfile, player, false)
+			end
+		end
+	end)
+	game:BindToClose(function()
+		if RunService:IsStudio() and not store then
+			return
+		end
+		local pending = 0
+		for player in pairs(profiles) do
+			pending += 1
+			task.spawn(function()
+				saveProfile(player, true)
+				pending -= 1
+			end)
+		end
+		local deadline = os.clock() + 25
+		while pending > 0 and os.clock() < deadline do
+			task.wait(0.1)
+		end
+	end)
+end
+
+return PlayerData

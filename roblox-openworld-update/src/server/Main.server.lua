@@ -1,0 +1,63 @@
+--[[
+	Main.server.lua – Bootstrap aller Server-Systeme des Updates.
+	Reihenfolge ist wichtig: Remotes -> Daten -> Bereinigung -> Welt -> Spawns.
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Net = require(ReplicatedStorage.Shared.Net)
+Net.Init()
+
+local Services = script.Parent.Services
+local PlayerData = require(Services.PlayerData)
+local Economy = require(Services.Economy)
+local RankService = require(Services.RankService)
+local CardService = require(Services.CardService)
+local ShopService = require(Services.ShopService)
+local TeleporterService = require(Services.TeleporterService)
+local PvPRequestService = require(Services.PvPRequestService)
+local WorldCleanup = require(Services.WorldCleanup)
+local WorldBuilder = require(Services.WorldBuilder)
+local BossService = require(Services.BossService)
+local GolemService = require(Services.GolemService)
+
+local function step(name: string, fn: () -> ())
+	local ok, err = pcall(fn)
+	if not ok then
+		warn(string.format("[OpenWorldUpdate] %s fehlgeschlagen: %s", name, tostring(err)))
+	end
+end
+
+step("PlayerData", PlayerData.Init)
+step("Economy", Economy.Init)
+step("RankService", RankService.Init)
+step("CardService", CardService.Init)
+step("ShopService", ShopService.Init)
+step("TeleporterService", TeleporterService.Init)
+step("PvPRequestService", PvPRequestService.Init)
+
+-- Eigene generierte Inhalte vor der Bereinigung schützen
+local generated = workspace:FindFirstChild("OpenWorldGenerated") or Instance.new("Folder")
+generated.Name = "OpenWorldGenerated"
+generated.Parent = workspace
+WorldCleanup.Protect(generated)
+step("WorldCleanup", WorldCleanup.Init)
+
+step("WorldBuilder", WorldBuilder.Init)
+step("BossService", BossService.Init)
+step("GolemService", GolemService.Init)
+for _, name in ipairs({ "OpenWorldBosses", "SpawnGolems" }) do
+	local f = workspace:FindFirstChild(name)
+	if f then
+		WorldCleanup.Protect(f)
+	end
+end
+step("Boss-Spawns", BossService.Start)
+step("Golem-Spawns", GolemService.Start)
+
+-- Öffentliche API für bestehende Systeme (z. B. euer Kampf-/PvP-System)
+-- Bewusst kein _G – ModuleScripts direkt requiren:
+-- require(ServerScriptService.OpenWorldServer.Services.BossService).DamageBoss(player, bossModel, amount)
+-- require(ServerScriptService.OpenWorldServer.Services.RankService).AddPoints(player, 35)
+
+print("[OpenWorldUpdate] Server bereit.")
