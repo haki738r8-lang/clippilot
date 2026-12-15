@@ -46,6 +46,11 @@ end
 local function folder(name: string, parent: Instance?)
 	local f = Instance.new("Folder")
 	f.Name = name
+	if not parent and not root then
+		root = (workspace:FindFirstChild("OpenWorldGenerated") or Instance.new("Folder")) :: Folder
+		root.Name = "OpenWorldGenerated"
+		root.Parent = workspace
+	end
 	f.Parent = parent or root
 	return f
 end

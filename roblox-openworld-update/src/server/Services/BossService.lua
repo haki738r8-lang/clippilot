@@ -482,6 +482,31 @@ function BossService.DamageBoss(player: Player, model: Model, amount: number)
 	state.Humanoid:TakeDamage(amount)
 end
 
+-- Trifft alle lebenden Bosse im Radius (für Kampfsysteme ohne Humanoid-Suche).
+-- Gibt (Anzahl Treffer, { {Model, Position, Damage, Crit} }) zurück.
+function BossService.HitInRadius(player: Player, pos: Vector3, radius: number, damage: () -> (number, boolean?))
+	local hits = 0
+	local list = {}
+	for _, state in pairs(active) do
+		if not state.Dead and state.Model.Parent and state.Root.Parent then
+			local size = state.Model:GetExtentsSize()
+			local bodyRadius = math.max(size.X, size.Z) * 0.5
+			if (flat(state.Root.Position) - flat(pos)).Magnitude <= radius + bodyRadius then
+				local ok, amount, crit = pcall(damage)
+				if ok and type(amount) == "number" and amount > 0 then
+					local before = state.Humanoid.Health
+					BossService.DamageBoss(player, state.Model, amount)
+					if state.Humanoid.Health < before then
+						hits += 1
+						table.insert(list, { Model = state.Model, Position = state.Root.Position, Damage = amount, Crit = crit == true })
+					end
+				end
+			end
+		end
+	end
+	return hits, list
+end
+
 function BossService.GetHome(bossId: string): CFrame?
 	local s = active[bossId]
 	return s and s.Home

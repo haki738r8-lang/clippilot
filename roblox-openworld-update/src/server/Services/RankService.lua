@@ -50,9 +50,14 @@ local function applyDisplay(player: Player)
 			ls.Parent = player
 		end
 		local rankValue = ls:FindFirstChild("Rang") :: StringValue?
+		if rankValue and not rankValue:GetAttribute("OpenWorldRang") then
+			-- Euer Spiel hat schon eine eigene Rang-Spalte: nicht überschreiben (kein Flackern)
+			return
+		end
 		if not rankValue then
 			rankValue = Instance.new("StringValue")
 			rankValue.Name = "Rang"
+			rankValue:SetAttribute("OpenWorldRang", true)
 			rankValue.Parent = ls
 		end
 		(rankValue :: StringValue).Value = tier.Name

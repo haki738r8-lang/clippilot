@@ -30,6 +30,17 @@ end
 
 -- Bodenpunkt unter (x, z); ignoriert Spieler, Bosse, Golems, VFX
 function Anchors.GroundAt(x: number, z: number, fromY: number?): Vector3
+	-- RunenRift: Boden = Terrain (nicht Hausdächer/Baumkronen der Deko)
+	if ReplicatedStorage:FindFirstChild("WeltDaten") then
+		local tp = RaycastParams.new()
+		tp.FilterType = Enum.RaycastFilterType.Include
+		tp.FilterDescendantsInstances = { workspace.Terrain }
+		tp.IgnoreWater = false
+		local hit = workspace:Raycast(Vector3.new(x, fromY or 1500, z), Vector3.new(0, -3000, 0), tp)
+		if hit then
+			return hit.Position
+		end
+	end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local ignore = { Anchors.Folder() }

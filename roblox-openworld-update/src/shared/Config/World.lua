@@ -17,35 +17,37 @@ local World = {}
 World.AnchorFolderName = "WorldAnchors"
 
 -- Gesamte Open World (X/Z in Studs) – Grundlage für die Karte
+-- Angepasst an die Offene Welt von RunenRift (ServerStorage.OffeneWelt / WeltDaten)
 World.MapBounds = {
-	Min = Vector2.new(-1700, -1700),
-	Max = Vector2.new(1700, 2300),
+	Min = Vector2.new(-1960, -16980),
+	Max = Vector2.new(1960, -11240),
 }
 
--- Spawn-/Gras-Map: hier (und NUR hier) laufen die drei Golems
+-- Spawn-/Gras-Map: hier (und NUR hier) laufen die drei Golems (Runental, Wiese am Startpunkt)
 World.SpawnMap = {
-	Center = Vector3.new(0, 0, 0),
-	Size = Vector2.new(620, 620),
+	Center = Vector3.new(-60, 0, -12900),
+	Size = Vector2.new(520, 440),
 }
 
+-- Biome = die 6 Biome eurer Offenen Welt (Ids bleiben, damit Bosse/Karte passen)
 World.Biomes = {
-	{ Id = "Gras", Name = "Grasland (Spawn)", Center = Vector2.new(0, 0), Size = Vector2.new(700, 700),
-		Color = Color3.fromRGB(104, 196, 86), Detail = { Color3.fromRGB(80, 170, 70), Color3.fromRGB(140, 220, 110), Color3.fromRGB(240, 110, 120) } },
-	{ Id = "Wald", Name = "Uralter Wald", Center = Vector2.new(-950, -800), Size = Vector2.new(900, 820),
-		Color = Color3.fromRGB(46, 120, 60), Detail = { Color3.fromRGB(30, 92, 46), Color3.fromRGB(70, 150, 70), Color3.fromRGB(96, 70, 44) } },
-	{ Id = "Bluetenhain", Name = "Blütenmoor", Center = Vector2.new(900, -820), Size = Vector2.new(860, 780),
-		Color = Color3.fromRGB(120, 186, 96), Detail = { Color3.fromRGB(255, 150, 200), Color3.fromRGB(90, 160, 80), Color3.fromRGB(255, 200, 230) } },
-	{ Id = "Tempelruinen", Name = "Dschungel-Ruinen", Center = Vector2.new(1150, 200), Size = Vector2.new(720, 760),
-		Color = Color3.fromRGB(64, 140, 110), Detail = { Color3.fromRGB(140, 146, 150), Color3.fromRGB(60, 120, 255), Color3.fromRGB(40, 110, 80) } },
-	{ Id = "Steinberge", Name = "Steintempel-Gipfel", Center = Vector2.new(0, -1250), Size = Vector2.new(900, 640),
-		Color = Color3.fromRGB(150, 150, 156), Detail = { Color3.fromRGB(120, 120, 128), Color3.fromRGB(220, 170, 80), Color3.fromRGB(60, 180, 170) } },
-	{ Id = "Vulkan", Name = "Glutvulkan", Center = Vector2.new(-1150, 250), Size = Vector2.new(780, 820),
-		Color = Color3.fromRGB(70, 50, 52), Detail = { Color3.fromRGB(255, 110, 30), Color3.fromRGB(40, 32, 34), Color3.fromRGB(255, 190, 60) } },
-	{ Id = "Wueste", Name = "Pyramidenwüste", Center = Vector2.new(850, 1000), Size = Vector2.new(900, 800),
-		Color = Color3.fromRGB(226, 196, 130), Detail = { Color3.fromRGB(240, 214, 150), Color3.fromRGB(200, 166, 100), Color3.fromRGB(60, 200, 170) } },
-	{ Id = "Suedgebirge", Name = "Südgebirge & Schlucht", Center = Vector2.new(-350, 1150), Size = Vector2.new(1100, 380),
-		Color = Color3.fromRGB(120, 116, 112), Detail = { Color3.fromRGB(96, 92, 90), Color3.fromRGB(150, 146, 140), Color3.fromRGB(230, 230, 235) } },
-	{ Id = "Himmelsinseln", Name = "Himmelsinseln", Center = Vector2.new(-350, 1850), Size = Vector2.new(1000, 760),
+	{ Id = "Gras", Name = "Runental (Spawn)", Center = Vector2.new(0, -13000), Size = Vector2.new(940, 940),
+		Color = Color3.fromRGB(122, 172, 70), Detail = { Color3.fromRGB(96, 150, 60), Color3.fromRGB(150, 200, 96), Color3.fromRGB(255, 210, 122) } },
+	{ Id = "Bluetenhain", Name = "Moostal", Center = Vector2.new(20, -14420), Size = Vector2.new(1200, 1040),
+		Color = Color3.fromRGB(79, 154, 58), Detail = { Color3.fromRGB(255, 150, 200), Color3.fromRGB(60, 130, 50), Color3.fromRGB(240, 255, 240) } },
+	{ Id = "Wald", Name = "Leuchtwald", Center = Vector2.new(-1420, -13000), Size = Vector2.new(1040, 1200),
+		Color = Color3.fromRGB(80, 66, 160), Detail = { Color3.fromRGB(122, 90, 255), Color3.fromRGB(122, 240, 255), Color3.fromRGB(46, 40, 90) } },
+	{ Id = "Tempelruinen", Name = "Dschungel-Ruinen", Center = Vector2.new(1420, -13000), Size = Vector2.new(1040, 1200),
+		Color = Color3.fromRGB(47, 154, 58), Detail = { Color3.fromRGB(140, 146, 150), Color3.fromRGB(106, 255, 74), Color3.fromRGB(40, 110, 80) } },
+	{ Id = "Wueste", Name = "Korallenküste", Center = Vector2.new(60, -11700), Size = Vector2.new(1280, 840),
+		Color = Color3.fromRGB(226, 206, 160), Detail = { Color3.fromRGB(216, 168, 232), Color3.fromRGB(240, 226, 190), Color3.fromRGB(80, 190, 200) } },
+	{ Id = "Steinberge", Name = "Frostgipfel (West)", Center = Vector2.new(-750, -15700), Size = Vector2.new(1500, 1040),
+		Color = Color3.fromRGB(207, 230, 255), Detail = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 200, 230), Color3.fromRGB(120, 140, 160) } },
+	{ Id = "Vulkan", Name = "Frostgipfel (Ost) · Glutkrater", Center = Vector2.new(750, -15700), Size = Vector2.new(1500, 1040),
+		Color = Color3.fromRGB(190, 210, 235), Detail = { Color3.fromRGB(255, 110, 30), Color3.fromRGB(255, 255, 255), Color3.fromRGB(120, 140, 160) } },
+	{ Id = "Suedgebirge", Name = "Frostschlucht", Center = Vector2.new(-120, -16190), Size = Vector2.new(260, 420),
+		Color = Color3.fromRGB(150, 156, 166), Detail = { Color3.fromRGB(120, 120, 128), Color3.fromRGB(230, 230, 235), Color3.fromRGB(176, 170, 160) } },
+	{ Id = "Himmelsinseln", Name = "Himmelsinseln", Center = Vector2.new(-120, -16680), Size = Vector2.new(700, 560),
 		Color = Color3.fromRGB(150, 200, 255), Detail = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(110, 190, 90), Color3.fromRGB(200, 230, 255) } },
 }
 World.BiomeById = {}
@@ -53,10 +55,10 @@ for _, b in ipairs(World.Biomes) do
 	World.BiomeById[b.Id] = b
 end
 
--- Schlucht durch das Südgebirge zu den Himmelsinseln
+-- Schlucht vom Frostgipfel nach Norden, Klippe hinunter zu den Himmelsinseln
 World.Canyon = {
 	Enabled = true,
-	Entrance = CFrame.new(-350, 0, 980) * CFrame.Angles(0, math.rad(180), 0), -- Blick nach Süden (+Z)
+	Entrance = CFrame.new(-120, 0, -15980), -- Blick nach Norden (-Z), zwischen den Schneeklippen
 	Length = 420,
 	Width = 70,
 	WallHeight = 140,

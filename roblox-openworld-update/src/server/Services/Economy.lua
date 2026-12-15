@@ -61,7 +61,25 @@ local function leaderstat(player: Player, currency: string): ValueBase?
 	return nil
 end
 
+-- Brücke zum Hauptspiel: Stellt euer Server-Script _G.OpenWorldWaehrung bereit
+-- (Get(player, "Coins"/"Gems") / Set(player, currency, value)), wird DAS benutzt.
+-- So schreibt das Update direkt in euer gespeichertes Profil statt in leaderstats.
+local function hostBridge(): any
+	local b = (_G :: any).OpenWorldWaehrung
+	if type(b) == "table" and type(b.Get) == "function" and type(b.Set) == "function" then
+		return b
+	end
+	return nil
+end
+
 function Economy.GetBalance(player: Player, currency: string): number
+	local bridge = hostBridge()
+	if bridge then
+		local ok, value = pcall(bridge.Get, player, currency)
+		if ok and type(value) == "number" then
+			return value
+		end
+	end
 	local v = leaderstat(player, currency)
 	if v then
 		return (v :: any).Value
@@ -74,6 +92,13 @@ function Economy.GetBalance(player: Player, currency: string): number
 end
 
 local function setBalance(player: Player, currency: string, value: number)
+	local bridge = hostBridge()
+	if bridge then
+		local ok, done = pcall(bridge.Set, player, currency, value)
+		if ok and done ~= false then
+			return
+		end
+	end
 	local v = leaderstat(player, currency)
 	if v then
 		(v :: any).Value = value

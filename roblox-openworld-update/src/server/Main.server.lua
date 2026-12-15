@@ -24,6 +24,8 @@ local WorldBuilder = require(Services.WorldBuilder)
 local BossService = require(Services.BossService)
 local GolemService = require(Services.GolemService)
 local TestWorldBuilder = require(Services.TestWorldBuilder)
+local HostBridge = require(Services.HostBridge)
+local IS_HOST = HostBridge.IsHost()
 
 local function step(name: string, fn: () -> ())
 	local ok, err = pcall(fn)
@@ -44,27 +46,48 @@ step("PvPRequestService", PvPRequestService.Init)
 local generated = workspace:FindFirstChild("OpenWorldGenerated") or Instance.new("Folder")
 generated.Name = "OpenWorldGenerated"
 generated.Parent = workspace
-WorldCleanup.Protect(generated)
-step("WorldCleanup", WorldCleanup.Init)
 
--- Nur in der mitgelieferten Testwelt: Map gestalten (in eurem Spiel passiert nichts)
-local testFolder = workspace:FindFirstChild("Testwelt")
-if testFolder then
-	WorldCleanup.Protect(testFolder)
-end
-step("TestWorldBuilder", TestWorldBuilder.Init)
-
-step("WorldBuilder", WorldBuilder.Init)
-step("BossService", BossService.Init)
-step("GolemService", GolemService.Init)
-for _, name in ipairs({ "OpenWorldBosses", "SpawnGolems" }) do
-	local f = workspace:FindFirstChild(name)
-	if f then
-		WorldCleanup.Protect(f)
+local function protectSpawnFolders()
+	for _, name in ipairs({ "OpenWorldBosses", "SpawnGolems" }) do
+		local f = workspace:FindFirstChild(name)
+		if f then
+			WorldCleanup.Protect(f)
+		end
 	end
 end
-step("Boss-Spawns", BossService.Start)
-step("Golem-Spawns", GolemService.Start)
+
+if IS_HOST then
+	-- RunenRift: Fixes sind direkt im Haupt-Script eingebaut, keine Heuristik-Bereinigung
+	-- (würde sonst eure Hub-Deko anfassen). Lobby-Portale bleiben eure eigenen.
+	step("BossService", BossService.Init)
+	step("GolemService", GolemService.Init)
+	HostBridge.InstallCombatHook(BossService)
+	task.spawn(function()
+		HostBridge.WaitForWorld()
+		step("Boss-Arenen", require(Services.WorldBuilder).BuildBossArenas)
+		step("Schlucht & Himmelsinseln", require(Services.WorldBuilder).BuildCanyonAndIslands)
+		step("Boss-Spawns", BossService.Start)
+		step("Golem-Spawns", GolemService.Start)
+		print("[OpenWorldUpdate] Offene Welt bereit: Bosse, Golems, Schlucht und Himmelsinseln aktiv.")
+	end)
+else
+	WorldCleanup.Protect(generated)
+	step("WorldCleanup", WorldCleanup.Init)
+
+	-- Nur in der mitgelieferten Testwelt: Map gestalten (in eurem Spiel passiert nichts)
+	local testFolder = workspace:FindFirstChild("Testwelt")
+	if testFolder then
+		WorldCleanup.Protect(testFolder)
+	end
+	step("TestWorldBuilder", TestWorldBuilder.Init)
+
+	step("WorldBuilder", WorldBuilder.Init)
+	step("BossService", BossService.Init)
+	step("GolemService", GolemService.Init)
+	protectSpawnFolders()
+	step("Boss-Spawns", BossService.Start)
+	step("Golem-Spawns", GolemService.Start)
+end
 
 -- Öffentliche API für bestehende Systeme (z. B. euer Kampf-/PvP-System)
 -- Bewusst kein _G – ModuleScripts direkt requiren:
