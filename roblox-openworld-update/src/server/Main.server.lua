@@ -23,6 +23,7 @@ local WorldCleanup = require(Services.WorldCleanup)
 local WorldBuilder = require(Services.WorldBuilder)
 local BossService = require(Services.BossService)
 local GolemService = require(Services.GolemService)
+local TestWorldBuilder = require(Services.TestWorldBuilder)
 
 local function step(name: string, fn: () -> ())
 	local ok, err = pcall(fn)
@@ -45,6 +46,13 @@ generated.Name = "OpenWorldGenerated"
 generated.Parent = workspace
 WorldCleanup.Protect(generated)
 step("WorldCleanup", WorldCleanup.Init)
+
+-- Nur in der mitgelieferten Testwelt: Map gestalten (in eurem Spiel passiert nichts)
+local testFolder = workspace:FindFirstChild("Testwelt")
+if testFolder then
+	WorldCleanup.Protect(testFolder)
+end
+step("TestWorldBuilder", TestWorldBuilder.Init)
 
 step("WorldBuilder", WorldBuilder.Init)
 step("BossService", BossService.Init)
