@@ -462,7 +462,7 @@ function BossService.RunAI(state)
 				if rel.Magnitude > config.ArenaRadius - 6 then
 					desired = state.Home.Position + rel.Unit * (config.ArenaRadius - 6)
 				end
-				if dist > 14 then
+				if dist > 9 then
 					humanoid:MoveTo(desired)
 					model:SetAttribute("AnimState", "Walk")
 				else

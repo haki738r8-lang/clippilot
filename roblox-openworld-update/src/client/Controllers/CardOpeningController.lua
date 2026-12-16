@@ -41,17 +41,19 @@ local function rewardText(r): (string, string)
 	if r.Type == "Coins" then
 		return "+" .. UI.FormatNumber(r.Amount), "Münzen"
 	elseif r.Type == "Gems" then
-		return "+" .. UI.FormatNumber(r.Amount), "Edelsteine"
+		return "+" .. UI.FormatNumber(r.Amount), "Kristalle"
 	elseif r.Type == "XP" then
 		return "+" .. UI.FormatNumber(r.Amount), "Erfahrung"
 	elseif r.Type == "RankPoints" then
 		return "+" .. UI.FormatNumber(r.Amount), "Rangpunkte"
+	elseif r.Type == "Splitter" then
+		return "+" .. UI.FormatNumber(r.Amount), "Sonnensplitter"
 	end
 	return r.Name or r.ItemId or "Gegenstand", "Neuer Gegenstand"
 end
 
 local function rewardIcon(r): string
-	return ({ Coins = "Coin", Gems = "Gem", XP = "Star", RankPoints = "Rank" })[r.Type] or "Chest"
+	return ({ Coins = "Coin", Gems = "Gem", XP = "Star", RankPoints = "Rank", Splitter = "Star" })[r.Type] or "Chest"
 end
 
 ----------------------------------------------------------------------------

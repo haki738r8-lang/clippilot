@@ -68,6 +68,7 @@ if IS_HOST then
 	task.spawn(function()
 		HostBridge.WaitForWorld()
 		step("Schlucht & Himmelsinseln", require(Services.WorldBuilder).BuildCanyonAndIslands)
+		step("Boss-Arenen (flache Kampfplätze)", require(Services.BossArena).Prepare)
 		step("BossService", BossService.Init)
 		protectSpawnFolders()
 		step("Boss-Kampf-Brücke", function()

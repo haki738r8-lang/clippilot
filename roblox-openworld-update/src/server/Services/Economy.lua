@@ -192,7 +192,7 @@ function Economy.AddXP(player: Player, amount: number)
 	profile.XP += final
 	local bridge = hostBridge()
 	if bridge and type(bridge.Geben) == "function" then
-		pcall(bridge.Geben, player, { xp = final })
+		pcall(bridge.Geben, player, { xp = final }, true)
 	end
 	-- Anschluss an euer Level-System: hier euer XP-Event feuern, z. B.
 	-- ServerStorage.Events.GrantXP:Fire(player, final)
@@ -239,6 +239,12 @@ function Economy.GrantReward(player: Player, reward: { [string]: any }, rng: Ran
 		amount = Economy.AddXP(player, amount)
 	elseif kind == "RankPoints" then
 		amount = Economy.AddRankPoints(player, amount)
+	elseif kind == "Splitter" then
+		-- Sonnensplitter (sehr seltene Währung des Hauptspiels)
+		local b = (_G :: any).OpenWorldWaehrung
+		if type(b) == "table" and type(b.Geben) == "function" then
+			pcall(b.Geben, player, { s = amount }, true)
+		end
 	end
 	return { Type = kind, Amount = amount }
 end

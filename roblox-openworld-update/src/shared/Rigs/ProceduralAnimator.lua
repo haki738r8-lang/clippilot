@@ -165,17 +165,22 @@ function ProceduralAnimator:Step(dt: number, now: number)
 end
 
 function ProceduralAnimator:_biped(p, t, w, state, pose, wind, strike, alpha, giant)
-	local amp = giant and 0.42 or 0.6
+	local amp = giant and 0.48 or 0.68
 	local s = sin(p)
 	local c = cos(p)
-	local breathe = sin(t * 1.6) * 0.035
+	local breathe = sin(t * 1.6) * 0.045
+	-- schwerer Golem-Gang: Gewicht verlagert sich auf das Standbein, Körper sackt beim Auftreten ab
+	local stomp = (1 - abs(c)) ^ 2
+	local look = sin(t * 0.37) * 0.18 * (1 - min(1, w))
 
-	local waist = CFrame.new(0, abs(s) * 0.35 * w, 0) * A(-0.06 * w + breathe, s * 0.07 * w, 0)
-	local neck = A(-breathe * 0.8 + 0.04 * w, -s * 0.05 * w, 0)
-	local lHip, rHip = A(s * amp * w, 0, 0), A(-s * amp * w, 0, 0)
-	local lKnee, rKnee = A(-max(0, -c) * 0.8 * w, 0, 0), A(-max(0, c) * 0.8 * w, 0, 0)
-	local lSh, rSh = A(-s * 0.5 * w + breathe, 0, -0.08), A(s * 0.5 * w + breathe, 0, 0.08)
-	local lEl, rEl = A(0.25 + 0.2 * w, 0, 0), A(0.25 + 0.2 * w, 0, 0)
+	local waist = CFrame.new(s * 0.25 * w, -stomp * 0.45 * w + abs(s) * 0.2 * w, 0)
+		* A(-0.1 * w + breathe, s * 0.12 * w, -s * 0.07 * w)
+	local neck = A(-breathe * 0.8 + 0.08 * w, -s * 0.08 * w + look, s * 0.04 * w)
+	local lHip, rHip = A(s * amp * w, 0, -0.04 * w), A(-s * amp * w, 0, 0.04 * w)
+	local lKnee, rKnee = A(-max(0, -c) * 1.0 * w - 0.05, 0, 0), A(-max(0, c) * 1.0 * w - 0.05, 0, 0)
+	local lSh = A(-s * 0.7 * w + breathe, 0, -0.1 - 0.06 * w)
+	local rSh = A(s * 0.7 * w + breathe, 0, 0.1 + 0.06 * w)
+	local lEl, rEl = A(0.3 + 0.35 * w + max(0, s) * 0.3 * w, 0, 0), A(0.3 + 0.35 * w + max(0, -s) * 0.3 * w, 0, 0)
 
 	if state == "Dead" then
 		waist = CFrame.new(0, -2.5, 0) * A(-1.1, 0.2, 0.15)
@@ -189,10 +194,10 @@ function ProceduralAnimator:_biped(p, t, w, state, pose, wind, strike, alpha, gi
 			lSh = A(2.8 * wind + 1.0 * strike, 0, -0.2 * wind)
 			rSh = A(2.8 * wind + 1.0 * strike, 0, 0.2 * wind)
 			lEl, rEl = A(0.6 * wind, 0, 0), A(0.6 * wind, 0, 0)
-			waist = CFrame.new(0, -1.2 * strike, 0) * A(0.28 * wind - 0.4 * strike, 0, 0)
-			neck = A(0.2 * wind - 0.2 * strike, 0, 0)
-			lKnee, rKnee = A(-0.6 * strike, 0, 0), A(-0.6 * strike, 0, 0)
-			lHip, rHip = A(0.4 * strike, 0, 0), A(0.4 * strike, 0, 0)
+			waist = CFrame.new(0, 0.9 * wind * (1 - strike) - 1.6 * strike, 0) * A(0.32 * wind - 0.55 * strike, 0, 0)
+			neck = A(0.25 * wind - 0.25 * strike, 0, 0)
+			lKnee, rKnee = A(-0.3 * wind - 0.9 * strike, 0, 0), A(-0.3 * wind - 0.9 * strike, 0, 0)
+			lHip, rHip = A(0.2 * wind + 0.6 * strike, 0, -0.15 * strike), A(0.2 * wind + 0.6 * strike, 0, 0.15 * strike)
 		elseif pose == "Swipe" then
 			rSh = A(1.5 * wind + 1.2 * strike, 0, 1.2 * wind - 0.3 * strike)
 			lSh = A(0.6 * strike, 0, -0.5 * strike)
@@ -211,9 +216,15 @@ function ProceduralAnimator:_biped(p, t, w, state, pose, wind, strike, alpha, gi
 			waist = A(0.15 * wind, 0, 0)
 			neck = A(0.35 * wind, 0, 0)
 		elseif pose == "Charge" then
-			waist = A(-0.55 * (wind + strike), 0, 0)
-			lSh, rSh = A(-0.8 * wind, 0, -0.3), A(-0.8 * wind, 0, 0.3)
-			neck = A(-0.3 * wind, 0, 0)
+			-- Ansturm: tief geduckt, Schultern voran, schnelle Laufbewegung (auch wenn der Server die Wurzel schiebt)
+			local run = sin(t * 13)
+			local k = wind * 0.6 + strike
+			waist = CFrame.new(0, -0.6 * wind - abs(run) * 0.3 * strike, 0) * A(-0.35 * wind - 0.5 * strike, run * 0.1 * strike, 0)
+			lSh, rSh = A(-0.9 * wind + run * 0.9 * strike, 0, -0.35), A(-0.9 * wind - run * 0.9 * strike, 0, 0.35)
+			lEl, rEl = A(0.9, 0, 0), A(0.9, 0, 0)
+			lHip, rHip = A(0.3 * wind + run * 0.9 * strike, 0, 0), A(0.3 * wind - run * 0.9 * strike, 0, 0)
+			lKnee, rKnee = A(-0.5 * wind - max(0, -run) * 1.2 * k, 0, 0), A(-0.5 * wind - max(0, run) * 1.2 * k, 0, 0)
+			neck = A(-0.3 * wind + 0.25 * strike, 0, 0)
 		elseif pose == "Punch" then
 			-- rechte Faust holt aus und stößt nach vorn, Oberkörper dreht mit
 			rSh = A(0.4 * wind + 1.7 * strike, 0, 0.5 * wind)
@@ -345,11 +356,14 @@ function ProceduralAnimator:_spider(p, t, w, state, pose, wind, strike, alpha)
 end
 
 function ProceduralAnimator:_floating(p, t, w, state, pose, wind, strike, alpha)
-	local bob = sin(t * 1.6) * 0.7
-	local waist = CFrame.new(0, bob, 0) * A(-0.15 * w, sin(t * 0.5) * 0.08, 0)
-	local neck = A(sin(t * 0.8) * 0.05, sin(t * 0.6) * 0.1, 0)
-	local lSh, rSh = A(sin(t * 1.3) * 0.1 - 0.1 * w, 0, -0.2), A(-sin(t * 1.3) * 0.1 - 0.1 * w, 0, 0.2)
-	local lEl, rEl = A(0.4, 0, 0), A(0.4, 0, 0)
+	-- schwebt und gleitet: beim Bewegen lehnt er sich in die Richtung, Arme schwingen nach hinten aus
+	local bob = sin(t * 1.6) * 0.7 * (1 - 0.5 * min(1, w))
+	local sway = sin(t * 2.2) * 0.06 * w
+	local waist = CFrame.new(0, bob, 0) * A(-0.32 * w, sin(t * 0.5) * 0.08, sway)
+	local neck = A(sin(t * 0.8) * 0.05 + 0.18 * w, sin(t * 0.6) * 0.12 * (1 - min(1, w)), 0)
+	local lSh = A(sin(t * 1.3) * 0.12 - 0.55 * w, 0, -0.2 - 0.15 * w)
+	local rSh = A(-sin(t * 1.3) * 0.12 - 0.55 * w, 0, 0.2 + 0.15 * w)
+	local lEl, rEl = A(0.4 + 0.3 * w, 0, 0), A(0.4 + 0.3 * w, 0, 0)
 	if state == "Dead" then
 		waist = CFrame.new(0, -6, 0) * A(-0.6, 0, 0.3)
 		lSh, rSh = A(0.3, 0, -0.9), A(0.3, 0, 0.9)
@@ -365,8 +379,11 @@ function ProceduralAnimator:_floating(p, t, w, state, pose, wind, strike, alpha)
 			neck = A(0.35 * wind, 0, 0)
 			waist = CFrame.new(0, bob + 1.5 * wind, 0) * A(0.2 * wind, 0, 0)
 		elseif pose == "Charge" then
-			waist = CFrame.new(0, bob, 0) * A(-0.6 * (wind + strike), 0, 0)
-			lSh, rSh = A(-1 * wind, 0, -0.5), A(-1 * wind, 0, 0.5)
+			-- Sandwirbel-Gleiten: weit vorgebeugt, Fäuste voraus
+			waist = CFrame.new(0, bob - 1.2 * strike, 0) * A(-0.45 * wind - 0.4 * strike, sin(t * 9) * 0.05 * strike, 0)
+			lSh, rSh = A(-0.9 * wind + 1.5 * strike, 0, -0.45 * wind), A(-0.9 * wind + 1.5 * strike, 0, 0.45 * wind)
+			lEl, rEl = A(0.9 * wind, 0, 0), A(0.9 * wind, 0, 0)
+			neck = A(0.3 * strike, 0, 0)
 		elseif pose == "Punch" or pose == "Swipe" then
 			rSh = A(0.4 * wind + 1.7 * strike, 0, 0.5 * wind)
 			rEl = A(1.3 * wind - 1.1 * strike, 0, 0)
