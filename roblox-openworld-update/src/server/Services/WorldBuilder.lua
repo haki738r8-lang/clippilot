@@ -147,46 +147,112 @@ local function waterfall(parent: Instance, top: Vector3, outward: Vector3, heigh
 	return channel
 end
 
+-- Wolken: weiche Ellipsoid-Puffs (keine Würfel mehr)
+local function puff(parent: Instance, size: Vector3, cf: CFrame, color: Color3, transp: number?)
+	local p = block(parent, size, cf, color, { CanCollide = false, CastShadow = false, CanQuery = false, Transparency = transp or 0, Name = "Cloud" })
+	local m = Instance.new("SpecialMesh")
+	m.MeshType = Enum.MeshType.Sphere
+	m.Parent = p
+	return p
+end
+
 local function cloudCluster(parent: Instance, center: Vector3, size: number)
-	for _ = 1, 6 do
-		local s = Vector3.new(rng:NextNumber(0.5, 1) * size, rng:NextNumber(0.2, 0.35) * size, rng:NextNumber(0.4, 0.8) * size)
-		block(parent, s, CFrame.new(center + Vector3.new(rng:NextNumber(-0.6, 0.6) * size, rng:NextNumber(-0.1, 0.15) * size, rng:NextNumber(-0.5, 0.5) * size)),
-			Color3.fromRGB(248, 250, 255), { Transparency = 0.15, CanCollide = false, CastShadow = false })
+	for _ = 1, 7 do
+		local s = rng:NextNumber(0.45, 0.9) * size
+		puff(parent, Vector3.new(s * 1.7, s * 0.5, s * 1.25), CFrame.new(center + Vector3.new(rng:NextNumber(-0.7, 0.7) * size, rng:NextNumber(-0.06, 0.1) * size, rng:NextNumber(-0.5, 0.5) * size)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0),
+			Color3.fromRGB(246, 249, 255), 0.04)
 	end
 end
 
--- Hängebrücke (durchhängende Planken + Seile) zwischen zwei Punkten
+local function ropeLine(parent: Instance, p0: Vector3, p1: Vector3, thick: number)
+	block(parent, Vector3.new(thick, thick, (p1 - p0).Magnitude + thick * 0.6), CFrame.lookAt((p0 + p1) / 2, p1), COLORS.Rope, { CanCollide = false, CanQuery = false, CastShadow = false, Name = "Rope" })
+end
+
+-- Brückenkopf: Steinsockel + zwei Holzpfosten mit Goldkappe und Querbalken
+local function bridgeHead(parent: Instance, base: Vector3, faceDir: Vector3, width: number)
+	local look = CFrame.lookAt(base, base + faceDir)
+	block(parent, Vector3.new(width + 5, 1.4, 5), look * CFrame.new(0, -0.55, 1.2), COLORS.Rock[3], { Studs = true, Name = "BridgeFoot" })
+	block(parent, Vector3.new(width + 4, 4, 4.2), look * CFrame.new(0, -3.2, 1.4), COLORS.Rock[2], { Name = "BridgeFoot" })
+	for side = -1, 1, 2 do
+		local pcf = look * CFrame.new(side * (width / 2 + 0.9), 0, 0)
+		block(parent, Vector3.new(2.4, 1.3, 2.4), pcf * CFrame.new(0, 0.65, 0), COLORS.Rock[1], { Studs = true })
+		block(parent, Vector3.new(1.3, 8.2, 1.3), pcf * CFrame.new(0, 5.2, 0), COLORS.WoodDark, { Name = "BridgePost" })
+		block(parent, Vector3.new(1.7, 0.45, 1.7), pcf * CFrame.new(0, 9.4, 0), COLORS.Gold, { Material = Enum.Material.Metal })
+		block(parent, Vector3.new(0.95, 0.95, 0.95), pcf * CFrame.new(0, 10.1, 0) * CFrame.Angles(math.rad(45), 0, math.rad(45)), COLORS.Gold, { Material = Enum.Material.Metal })
+		for _, y in ipairs({ 3.4, 7.0 }) do
+			block(parent, Vector3.new(1.5, 0.35, 1.5), pcf * CFrame.new(0, y, 0), COLORS.Rope, { CanCollide = false })
+		end
+	end
+	block(parent, Vector3.new(width + 3.2, 0.9, 0.9), look * CFrame.new(0, 8.6, 0), COLORS.Wood)
+	block(parent, Vector3.new(width + 1.6, 0.5, 0.6), look * CFrame.new(0, 7.9, 0), COLORS.WoodDark)
+end
+
+-- Hängebrücke: Brückenköpfe an beiden Enden, Handseile an den Pfosten befestigt,
+-- Hänger zu jeder zweiten Planke, Tragseile unter den Planken
 local function ropeBridge(parent: Instance, a: Vector3, b: Vector3, width: number)
 	local f = folder("Bridge", parent)
-	local flatDir = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
+	local flat = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
+	local dirF = flat.Magnitude > 0.01 and flat.Unit or Vector3.zAxis
+	local right = dirF:Cross(Vector3.yAxis).Unit
 	local length = (b - a).Magnitude
-	local planks = math.floor(length / 2.2)
-	local sag = math.min(10, length * 0.06)
+	local planks = math.max(4, math.floor(length / 1.6))
+	local sag = math.min(6, length * 0.045)
 	local function pointAt(k: number)
 		return a:Lerp(b, k) - Vector3.new(0, math.sin(k * math.pi) * sag, 0)
 	end
-	for i = 0, planks do
-		local k0, k1 = i / planks, math.min(1, (i + 0.9) / planks)
+	bridgeHead(f, a, dirF, width)
+	bridgeHead(f, b, -dirF, width)
+	for i = 0, planks - 1 do
+		local k0, k1 = i / planks, (i + 0.86) / planks
 		local p0, p1 = pointAt(k0), pointAt(k1)
 		local mid = (p0 + p1) / 2
 		local cf = CFrame.lookAt(mid, mid + (p1 - p0))
-		block(f, Vector3.new(width, 0.5, (p1 - p0).Magnitude * 0.92), cf, i % 3 == 0 and COLORS.WoodDark or COLORS.Wood)
-		if i % 4 == 0 then
-			for side = -1, 1, 2 do
-				block(f, Vector3.new(0.5, 3.2, 0.5), cf * CFrame.new(side * (width / 2 + 0.2), 1.6, 0), COLORS.WoodDark)
+		block(f, Vector3.new(width + (i % 2) * 0.3, 0.45, (p1 - p0).Magnitude), cf * CFrame.Angles(0, 0, math.rad((i % 3 - 1) * 1.2)), i % 3 == 0 and COLORS.WoodDark or COLORS.Wood, { Name = "Plank" })
+	end
+	local function rail(k: number, side: number)
+		return pointAt(k) + right * side * (width / 2 + 0.9) + Vector3.new(0, 3.4 + 3.6 * (1 - math.sin(k * math.pi)) ^ 1.6, 0)
+	end
+	local function under(k: number, side: number)
+		return pointAt(k) + right * side * (width / 2 - 0.4) - Vector3.new(0, 0.45, 0)
+	end
+	local segs = math.max(6, math.floor(planks / 2))
+	for side = -1, 1, 2 do
+		for i = 0, segs - 1 do
+			local k0, k1 = i / segs, (i + 1) / segs
+			ropeLine(f, rail(k0, side), rail(k1, side), 0.32)
+			ropeLine(f, under(k0, side), under(k1, side), 0.4)
+			if i > 0 then
+				local d = pointAt(k0) + right * side * (width / 2 + 0.6)
+				ropeLine(f, rail(k0, side), d, 0.16)
 			end
 		end
 	end
-	-- Handseile
-	for side = -1, 1, 2 do
-		local right = flatDir.Magnitude > 0 and flatDir.Unit:Cross(Vector3.yAxis) or Vector3.xAxis
-		for i = 0, planks - 1 do
-			local p0 = pointAt(i / planks) + right * side * (width / 2 + 0.2) + Vector3.new(0, 3.1 + math.sin(i / planks * math.pi) * sag * 0.3, 0)
-			local p1 = pointAt((i + 1) / planks) + right * side * (width / 2 + 0.2) + Vector3.new(0, 3.1 + math.sin((i + 1) / planks * math.pi) * sag * 0.3, 0)
-			block(f, Vector3.new(0.3, 0.3, (p1 - p0).Magnitude), CFrame.lookAt((p0 + p1) / 2, p1), COLORS.Rope, { CanCollide = false })
-		end
-	end
 	return f
+end
+
+-- Kristall-Gruppe: Glas-Prisma mit leuchtendem Kern, Diamant-Spitze, kleine Begleitkristalle, Steinfuß
+local function crystalCluster(parent: Instance, base: Vector3, scale: number, color: Color3, withLight: boolean?)
+	local m = Instance.new("Model")
+	m.Name = "Crystal"
+	block(m, Vector3.new(3.2, 1.2, 3.2) * scale, CFrame.new(base + Vector3.new(0, 0.4 * scale, 0)) * CFrame.Angles(0, rng:NextNumber(0, 3), 0), pick(COLORS.Rock), { Studs = true })
+	local function one(h: number, w: number, tilt: CFrame, off: Vector3)
+		local root = CFrame.new(base + off * scale) * tilt
+		local body = block(m, Vector3.new(w, h, w) * scale, root * CFrame.new(0, h * scale / 2, 0) * CFrame.Angles(0, math.rad(45), 0), color, { Material = Enum.Material.Glass, Transparency = 0.18 })
+		block(m, Vector3.new(w * 0.35, h * 0.85, w * 0.35) * scale, root * CFrame.new(0, h * scale / 2, 0), color:Lerp(Color3.new(1, 1, 1), 0.35), { Material = Enum.Material.Neon, CanCollide = false, CastShadow = false })
+		local t = w * 0.72 * scale
+		block(m, Vector3.new(t, t, t), root * CFrame.new(0, h * scale, 0) * CFrame.Angles(math.rad(45), 0, math.rad(35.26)), color:Lerp(Color3.new(1, 1, 1), 0.15), { Material = Enum.Material.Glass, Transparency = 0.12 })
+		return body
+	end
+	local main = one(rng:NextNumber(6, 8), 1.7, CFrame.Angles(0, rng:NextNumber(0, 3), 0), Vector3.zero)
+	for i = 1, 4 do
+		local a = i / 4 * math.pi * 2 + rng:NextNumber(-0.3, 0.3)
+		one(rng:NextNumber(2.2, 4), rng:NextNumber(0.8, 1.1), CFrame.Angles(0, -a, 0) * CFrame.Angles(0, 0, math.rad(rng:NextNumber(18, 32))), Vector3.new(math.cos(a) * 1.1, 0.4, math.sin(a) * 1.1))
+	end
+	if withLight then
+		light(main, color, 16, 1.3)
+	end
+	m.Parent = parent
+	return m
 end
 
 ----------------------------------------------------------------------------
@@ -213,20 +279,13 @@ local function island(parent: Instance, name: string, center: Vector3, radius: n
 			end
 		end
 	end
-	-- schwebende Begleitfelsen
-	for _ = 1, 5 do
-		local ang = rng:NextNumber(0, math.pi * 2)
-		local dist = radius + rng:NextNumber(10, 26)
-		local p = center + Vector3.new(math.cos(ang) * dist, rng:NextNumber(-25, 8), math.sin(ang) * dist)
-		local s = rng:NextNumber(3, 7)
-		block(f, Vector3.new(s, s * 0.6, s), CFrame.new(p) * CFrame.Angles(0, ang, rng:NextNumber(-0.2, 0.2)), pick(COLORS.Rock))
-		block(f, Vector3.new(s, 1, s), CFrame.new(p + Vector3.new(0, s * 0.3 + 0.5, 0)) * CFrame.Angles(0, ang, 0), COLORS.Grass[1], { Studs = true })
-	end
 	return f
 end
 
 ----------------------------------------------------------------------------
--- Truhen (Belohnungen auf den Inseln)
+-- Himmelstruhen – ultra-detailliert im Stil eurer Schatztruhen (gleiche Maße,
+-- Deckel-Teile heißen "Deckel"/"Schloss", damit eure Öffnen-Animation greift)
+-- stufe 1 = Himmelstruhe (Marmor/Gold/Eisblau), 2 = Himmelswächter-Truhe (Gold/Violett)
 ----------------------------------------------------------------------------
 local CHEST_REWARDS = {
 	{ Type = "Coins", Min = 350, Max = 700 },
@@ -234,38 +293,169 @@ local CHEST_REWARDS = {
 }
 local CHEST_BONUS = { Type = "Gems", Min = 2, Max = 6 }
 
-local function chest(parent: Instance, id: string, cf: CFrame)
+local SKY_STYLE = {
+	{ body = Color3.fromRGB(244, 246, 252), body2 = Color3.fromRGB(206, 216, 236), band = Color3.fromRGB(240, 196, 74), gem = Color3.fromRGB(120, 220, 255), glow = Color3.fromRGB(150, 225, 255), wing = Color3.fromRGB(255, 255, 255) },
+	{ body = Color3.fromRGB(70, 46, 140), body2 = Color3.fromRGB(46, 28, 100), band = Color3.fromRGB(255, 210, 90), gem = Color3.fromRGB(255, 196, 60), glow = Color3.fromRGB(255, 205, 110), wing = Color3.fromRGB(255, 236, 170) },
+}
+
+local function chest(parent: Instance, id: string, cf: CFrame, stufe: number?)
+	local st = stufe or 1
+	local S = SKY_STYLE[st] or SKY_STYLE[1]
 	local m = Instance.new("Model")
-	m.Name = "Chest_" .. id
-	local base = block(m, Vector3.new(5, 3, 3.4), cf * CFrame.new(0, 1.5, 0), Color3.fromRGB(150, 94, 48), { Name = "Base" })
-	block(m, Vector3.new(5.2, 1.6, 3.6), cf * CFrame.new(0, 3.7, 0), Color3.fromRGB(176, 110, 56), { Studs = true, Name = "Lid" })
-	for side = -1, 1, 2 do
-		block(m, Vector3.new(0.5, 4.8, 3.7), cf * CFrame.new(side * 2.1, 2.4, 0), COLORS.Gold)
+	m.Name = "SkyChest_" .. id
+	local MET, NEON, GL, SP = Enum.Material.Metal, Enum.Material.Neon, Enum.Material.Glass, Enum.Material.SmoothPlastic
+	local function t(size: Vector3, rel: CFrame, col: Color3, mat: Enum.Material?, name: string?, shape: Enum.PartType?)
+		local p = block(m, size, cf * rel, col, { Material = mat or SP, CanCollide = false, Name = name or "Teil", Shape = shape, CastShadow = size.Magnitude > 2 })
+		p.CanQuery = false
+		return p
 	end
-	block(m, Vector3.new(1.2, 1.4, 0.4), cf * CFrame.new(0, 2.8, -1.85), COLORS.Gold, { Name = "Lock" })
-	local glow = block(m, Vector3.new(4, 0.3, 2.6), cf * CFrame.new(0, 3, 0), Color3.fromRGB(255, 220, 120), { Material = Enum.Material.Neon, CanCollide = false, Name = "Glow" })
-	light(glow, Color3.fromRGB(255, 210, 120), 14, 1.6)
-	m.PrimaryPart = base
+	local dunkel = S.band:Lerp(Color3.new(0, 0, 0), 0.35)
+	local hell = S.band:Lerp(Color3.new(1, 1, 1), 0.4)
+	-- Wolkensockel (weiche Puffs) + Marmorplatte
+	for i = 0, 5 do
+		local a = i / 6 * math.pi * 2
+		local p = t(Vector3.new(2.6, 1.2, 2.2), CFrame.new(math.cos(a) * 2.4, -0.1, math.sin(a) * 1.7), Color3.fromRGB(250, 252, 255), SP, "Wolke")
+		local mesh = Instance.new("SpecialMesh"); mesh.MeshType = Enum.MeshType.Sphere; mesh.Parent = p
+	end
+	t(Vector3.new(5.6, 0.45, 4.2), CFrame.new(0, 0.22, 0), S.body2, SP)
+	t(Vector3.new(5.8, 0.14, 4.4), CFrame.new(0, 0.48, 0), S.band, MET)
+	-- Korpus (trägt Prompt + Licht)
+	local basis = block(m, Vector3.new(5, 3, 3.6), cf * CFrame.new(0, 1.5, 0), S.body, { Material = SP, Name = "Korpus" })
+	basis.CanCollide = true
+	-- Paneele vorne/hinten (eingelassen) + Fugen
+	for _, z in ipairs({ 1.81, -1.81 }) do
+		for _, x in ipairs({ -1.85, 0, 1.85 }) do
+			t(Vector3.new(1.2, 1.9, 0.06), CFrame.new(x, 1.45, z), S.body2, SP)
+			t(Vector3.new(0.9, 1.6, 0.08), CFrame.new(x, 1.45, z * 1.005), S.body, SP)
+		end
+	end
+	for _, y in ipairs({ 0.75, 2.2 }) do t(Vector3.new(5.04, 0.1, 3.64), CFrame.new(0, y, 0), S.body2, SP) end
+	-- Eckbeschläge mit Nieten + Füße (goldene Krallen)
+	for _, x in ipairs({ -2.35, 2.35 }) do for _, z in ipairs({ -1.6, 1.6 }) do
+		t(Vector3.new(0.62, 3.15, 0.62), CFrame.new(x, 1.58, z), S.band, MET)
+		for _, y in ipairs({ 0.7, 1.6, 2.5 }) do
+			t(Vector3.new(0.2, 0.2, 0.2), CFrame.new(x + (x > 0 and 0.32 or -0.32), y, z), hell, MET)
+		end
+		t(Vector3.new(0.8, 0.5, 0.8), CFrame.new(x, 0.75, z), dunkel, MET)
+		t(Vector3.new(0.5, 0.5, 0.5), CFrame.new(x * 1.04, 0.5, z * 1.1) * CFrame.Angles(math.rad(45), 0, math.rad(45)), S.band, MET)
+	end end
+	-- Bänder mit Nieten
+	for _, x in ipairs({ -1.0, 1.0 }) do
+		t(Vector3.new(0.42, 3.06, 3.7), CFrame.new(x, 1.53, 0), S.band, MET)
+		for _, y in ipairs({ 0.6, 1.5, 2.4 }) do
+			t(Vector3.new(0.18, 0.18, 0.1), CFrame.new(x, y, 1.87), hell, MET)
+			t(Vector3.new(0.18, 0.18, 0.1), CFrame.new(x, y, -1.87), hell, MET)
+		end
+	end
+	-- Edelsteine vorne (Diamant + Fassung) und an den Seiten
+	for _, x in ipairs({ -1.85, 1.85 }) do
+		t(Vector3.new(0.75, 0.75, 0.14), CFrame.new(x, 1.45, 1.86) * CFrame.Angles(0, 0, math.rad(45)), S.band, MET)
+		t(Vector3.new(0.5, 0.5, 0.2), CFrame.new(x, 1.45, 1.9) * CFrame.Angles(0, 0, math.rad(45)), S.gem, NEON)
+	end
+	for _, x in ipairs({ -2.55, 2.55 }) do
+		t(Vector3.new(0.16, 0.9, 0.9), CFrame.new(x, 1.5, 0) * CFrame.Angles(math.rad(45), 0, 0), S.band, MET)
+		t(Vector3.new(0.2, 0.55, 0.55), CFrame.new(x * 1.01, 1.5, 0) * CFrame.Angles(math.rad(45), 0, 0), S.gem, NEON)
+		-- Tragegriff (U aus drei Teilen)
+		local sx = x > 0 and 1 or -1
+		t(Vector3.new(0.18, 0.18, 1.3), CFrame.new(x + sx * 0.35, 2.15, 0), dunkel, MET)
+		t(Vector3.new(0.35, 0.18, 0.18), CFrame.new(x + sx * 0.2, 2.15, 0.6), dunkel, MET)
+		t(Vector3.new(0.35, 0.18, 0.18), CFrame.new(x + sx * 0.2, 2.15, -0.6), dunkel, MET)
+	end
+	-- Flügel an den Seiten (5 Federn je Seite, gestaffelt)
+	for _, sx in ipairs({ -1, 1 }) do
+		for i = 1, 5 do
+			local len = 2.3 - i * 0.28
+			t(Vector3.new(0.12, 0.42, len), CFrame.new(sx * (2.68 + i * 0.05), 1.95 - i * 0.26, -0.25 - i * 0.14) * CFrame.Angles(math.rad(-18 - i * 6), sx * math.rad(-22), 0), i % 2 == 0 and S.wing or S.wing:Lerp(S.band, 0.25), SP, "Feder")
+		end
+		t(Vector3.new(0.14, 0.3, 1.4), CFrame.new(sx * 2.7, 2.25, -0.1) * CFrame.Angles(math.rad(-12), sx * math.rad(-22), 0), S.band, MET)
+	end
+	-- Schatz innen (sichtbar, wenn offen): Münzhaufen, Kristalle, Leuchtkern
+	t(Vector3.new(4.2, 0.3, 3.0), CFrame.new(0, 2.85, 0), Color3.fromRGB(240, 185, 40), MET)
+	for i = 1, 10 do
+		t(Vector3.new(0.2, 0.8, 0.8), CFrame.new(-1.9 + i * 0.36, 2.98 + (i % 2) * 0.12, (i % 3 - 1) * 0.8) * CFrame.Angles(0, i, math.pi / 2 + 0.25), Color3.fromRGB(255, 205, 60), MET, nil, Enum.PartType.Cylinder)
+	end
+	for i = 1, 3 do
+		t(Vector3.new(0.5, 1.2, 0.5), CFrame.new(-1 + i * 0.6, 3.3, -0.4 + (i % 2) * 0.5) * CFrame.Angles(0.3 * i, 0.8 * i, 0.25), S.gem, GL)
+	end
+	local kern = t(Vector3.new(1.6, 0.2, 1.2), CFrame.new(0, 3.02, 0), S.glow, NEON)
+	kern.Transparency = 0.4
+	-- Deckel: gewölbt aus vier Lagen, Goldbänder, Kanten, Stern-Emblem
+	local lagen = { { 5.2, 0.7, 3.8, 3.35, 0 }, { 5.2, 0.55, 3.3, 3.95, -0.08 }, { 5.2, 0.45, 2.5, 4.42, -0.14 }, { 5.2, 0.3, 1.4, 4.78, -0.18 } }
+	for i, L in ipairs(lagen) do
+		t(Vector3.new(L[1], L[2], L[3]), CFrame.new(0, L[4], L[5]), i % 2 == 1 and S.body or S.body:Lerp(S.body2, 0.4), SP, "Deckel")
+		for _, x in ipairs({ -1.0, 1.0 }) do t(Vector3.new(0.44, L[2] + 0.06, L[3] + 0.08), CFrame.new(x, L[4], L[5]), S.band, MET, "Deckel") end
+		for _, x in ipairs({ -2.45, 2.45 }) do t(Vector3.new(0.3, L[2] + 0.06, L[3] + 0.08), CFrame.new(x, L[4], L[5]), S.band, MET, "Deckel") end
+	end
+	t(Vector3.new(5.26, 0.18, 0.2), CFrame.new(0, 3.02, 1.9), S.band, MET, "Deckel")
+	t(Vector3.new(5.26, 0.18, 0.2), CFrame.new(0, 3.02, -1.9), S.band, MET, "Deckel")
+	-- Stern-Emblem oben (4 Zacken) mit Fassung
+	t(Vector3.new(1.1, 0.12, 1.1), CFrame.new(0, 4.96, -0.18) * CFrame.Angles(0, math.rad(45), 0), S.band, MET, "Deckel")
+	t(Vector3.new(0.3, 0.16, 1.6), CFrame.new(0, 5.02, -0.18), S.gem, NEON, "Deckel")
+	t(Vector3.new(1.6, 0.16, 0.3), CFrame.new(0, 5.02, -0.18), S.gem, NEON, "Deckel")
+	t(Vector3.new(0.55, 0.2, 0.55), CFrame.new(0, 5.06, -0.18) * CFrame.Angles(0, math.rad(45), 0), Color3.new(1, 1, 1), NEON, "Deckel")
+	-- Kleine Flügel am Deckel-Emblem
+	for _, sx in ipairs({ -1, 1 }) do
+		for i = 1, 3 do
+			t(Vector3.new(0.9 - i * 0.18, 0.1, 0.3), CFrame.new(sx * (0.75 + i * 0.32), 4.93 - i * 0.06, -0.15 - i * 0.05) * CFrame.Angles(0, sx * math.rad(-10 * i), sx * math.rad(-8 * i)), S.wing, SP, "Deckel")
+		end
+	end
+	-- Schloss: Goldplatte, Sonnen-Rosette, Schlüsselloch
+	t(Vector3.new(1.3, 1.35, 0.32), CFrame.new(0, 3.0, 2.02), S.band, MET, "Schloss")
+	t(Vector3.new(1.0, 1.05, 0.1), CFrame.new(0, 3.0, 2.2), dunkel, MET, "Schloss")
+	for k = 0, 3 do
+		t(Vector3.new(0.12, 0.85, 0.08), CFrame.new(0, 3.08, 2.27) * CFrame.Angles(0, 0, k * math.pi / 4), hell, MET, "Schloss")
+	end
+	t(Vector3.new(0.4, 0.4, 0.1), CFrame.new(0, 3.08, 2.3) * CFrame.Angles(0, 0, math.rad(45)), S.gem, NEON, "Schloss")
+	t(Vector3.new(0.12, 0.3, 0.1), CFrame.new(0, 2.72, 2.27), Color3.fromRGB(30, 14, 4), SP, "Schloss")
+	if st == 2 then
+		-- Wächter-Truhe: Krone auf dem Deckel
+		for k = -2, 2 do
+			t(Vector3.new(0.3, 0.7 - math.abs(k) * 0.12, 0.3), CFrame.new(k * 0.45, 5.35 - math.abs(k) * 0.06, -0.18) * CFrame.Angles(0, math.rad(45), 0), S.band, MET, "Deckel")
+		end
+		t(Vector3.new(2.6, 0.22, 0.5), CFrame.new(0, 5.06, -0.18), S.band, MET, "Deckel")
+	end
+	local pl = light(basis, S.glow, 16, 1.4)
+	pl.Shadows = false
+	local fx = Instance.new("ParticleEmitter")
+	fx.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	fx.Rate = 4
+	fx.Lifetime = NumberRange.new(0.8, 1.4)
+	fx.Speed = NumberRange.new(0.4, 1)
+	fx.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	fx.Color = ColorSequence.new(S.glow, S.band)
+	fx.LightEmission = 1
+	fx.Parent = basis
+	m.PrimaryPart = basis
 	m:SetAttribute("ChestId", id)
+	m:SetAttribute("Stufe", st)
 	m.Parent = parent
 	CollectionService:AddTag(m, "SkyChest")
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Öffnen"
-	prompt.ObjectText = "Himmelstruhe"
-	prompt.HoldDuration = 0.8
+	prompt.ObjectText = st == 2 and "Himmelswächter-Truhe" or "Himmelstruhe"
+	prompt.HoldDuration = st == 2 and 1.5 or 0.8
 	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false
-	prompt.Parent = base
+	prompt.Parent = basis
 	prompt.Triggered:Connect(function(player)
 		if not chestLimiter:Allow(player) then
 			return
 		end
-		local profile = PlayerData.Get(player)
-		if not profile then
+		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not hrp or (hrp.Position - basis.Position).Magnitude > 20 then
 			return
 		end
-		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if not hrp or (hrp.Position - base.Position).Magnitude > 20 then
+		-- Hauptspiel vorhanden: Belohnung + Anzeige über euer Profil (Münzen, Kristalle, Sonnensplitter, Himmelswaffe)
+		local hostChest = (_G :: any).OpenWorldHimmelstruhe
+		if type(hostChest) == "function" then
+			local ok, err = pcall(hostChest, player, id, st, m)
+			if not ok then
+				warn("[OpenWorld] Himmelstruhe:", err)
+			end
+			return
+		end
+		local profile = PlayerData.Get(player)
+		if not profile then
 			return
 		end
 		local cooldown = World.SkyIslands.ChestCooldownHours * 3600
@@ -288,6 +478,112 @@ local function chest(parent: Instance, id: string, cf: CFrame)
 		Net.Event("ChestOpened"):FireClient(player, { ChestId = id, Chest = m, Results = results })
 	end)
 	return m
+end
+
+----------------------------------------------------------------------------
+-- Himmelsturm mit Wendeltreppe, oben der Himmelswächter + Wächter-Truhe
+----------------------------------------------------------------------------
+local function cyl(parent: Instance, radius: number, height: number, pos: Vector3, color: Color3, opts: { [string]: any }?)
+	local o = opts or {}
+	o.Shape = Enum.PartType.Cylinder
+	return block(parent, Vector3.new(height, radius * 2, radius * 2), CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90)), color, o)
+end
+
+local function skyTower(parent: Instance, base: Vector3)
+	local f = folder("Himmelsturm", parent)
+	local marble, marble2 = Color3.fromRGB(236, 238, 246), Color3.fromRGB(200, 206, 222)
+	local gold = COLORS.Gold
+	local tiers = { { 8, 12 }, { 7, 11 }, { 6, 10 } }
+	local y = 0
+	for i, tr in ipairs(tiers) do
+		local r, h = tr[1], tr[2]
+		cyl(f, r, h, base + Vector3.new(0, y + h / 2, 0), i % 2 == 1 and marble or marble2)
+		cyl(f, r + 0.4, 0.8, base + Vector3.new(0, y + h - 0.2, 0), gold, { Material = Enum.Material.Metal })
+		cyl(f, r + 0.3, 0.6, base + Vector3.new(0, y + 0.3, 0), marble2)
+		-- Fensterschlitze (leuchtend)
+		for k = 0, 5 do
+			local a = k / 6 * math.pi * 2 + i * 0.4
+			local p = base + Vector3.new(math.cos(a) * (r + 0.05), y + h * 0.55, math.sin(a) * (r + 0.05))
+			block(f, Vector3.new(0.9, 2.6, 0.3), CFrame.lookAt(p, p + Vector3.new(math.cos(a), 0, math.sin(a))), Color3.fromRGB(130, 210, 255), { Material = Enum.Material.Neon, CanCollide = false })
+		end
+		y = y + h
+	end
+	-- Wendeltreppe außen (Marmorstufen + Goldkante), führt bis auf die Plattform
+	local steps = 48
+	local topY = y
+	for s = 0, steps - 1 do
+		local a = s / steps * math.pi * 4
+		local hy = 0.5 + s * (topY - 0.3) / (steps - 1)
+		local acc, rad = 0, tiers[1][1]
+		for _, tr in ipairs(tiers) do
+			if hy >= acc then rad = tr[1] end
+			acc = acc + tr[2]
+		end
+		local outer = 13.8
+		local mid = (rad + outer) / 2
+		local p = base + Vector3.new(math.cos(a) * mid, hy, math.sin(a) * mid)
+		local cf = CFrame.lookAt(p, p + Vector3.new(-math.sin(a), 0, math.cos(a)))
+		block(f, Vector3.new(outer - rad, 1, 3.1), cf, s % 2 == 0 and marble or marble2, { Studs = true, Name = "Step" })
+		block(f, Vector3.new(0.3, 1.1, 3.12), cf * CFrame.new((outer - rad) / 2, 0, 0), gold, { Material = Enum.Material.Metal })
+	end
+	-- Plattform oben mit Zinnen
+	cyl(f, 10, 1.2, base + Vector3.new(0, topY + 0.6, 0), marble, { Name = "TowerTop" })
+	cyl(f, 10.3, 0.5, base + Vector3.new(0, topY + 0.1, 0), gold, { Material = Enum.Material.Metal })
+	for k = 0, 15 do
+		local a = k / 16 * math.pi * 2
+		if k ~= 0 then
+			local p = base + Vector3.new(math.cos(a) * 9.4, topY + 2, math.sin(a) * 9.4)
+			block(f, Vector3.new(2.2, 2.2, 1.2), CFrame.lookAt(p, base + Vector3.new(0, topY + 2, 0)), k % 2 == 0 and marble or marble2, { Studs = true })
+		end
+	end
+	-- Runenkreis auf der Plattform
+	cyl(f, 7, 0.15, base + Vector3.new(0, topY + 1.25, 0), Color3.fromRGB(120, 200, 255), { Material = Enum.Material.Neon, Transparency = 0.35, CanCollide = false })
+	cyl(f, 6.4, 0.2, base + Vector3.new(0, topY + 1.27, 0), marble, { CanCollide = false })
+	local top = base + Vector3.new(0, topY + 1.2, 0)
+
+	-- Himmelswächter: Steinstatue mit Flügeln, Speer und leuchtenden Augen
+	local g = Instance.new("Model")
+	g.Name = "Himmelswaechter"
+	local stone, stone2 = Color3.fromRGB(214, 218, 230), Color3.fromRGB(176, 182, 198)
+	local W = CFrame.new(top + Vector3.new(0, 0, -3.5))
+	local function gp(size: Vector3, rel: CFrame, col: Color3, mat: Enum.Material?)
+		return block(g, size, W * rel, col, { Material = mat or Enum.Material.SmoothPlastic })
+	end
+	gp(Vector3.new(6, 1.6, 6), CFrame.new(0, 0.8, 0), stone2)
+	gp(Vector3.new(6.4, 0.4, 6.4), CFrame.new(0, 1.7, 0), gold, Enum.Material.Metal)
+	gp(Vector3.new(1.6, 5, 1.6), CFrame.new(-1.1, 4.4, 0), stone)
+	gp(Vector3.new(1.6, 5, 1.6), CFrame.new(1.1, 4.4, 0), stone)
+	gp(Vector3.new(4.4, 1.2, 2.4), CFrame.new(0, 7.2, 0), gold, Enum.Material.Metal)
+	gp(Vector3.new(4.6, 5, 2.6), CFrame.new(0, 9.6, 0), stone)
+	gp(Vector3.new(4.8, 1.2, 2.8), CFrame.new(0, 11.8, 0), stone2)
+	gp(Vector3.new(1.6, 1.6, 0.3), CFrame.new(0, 9.8, 1.35) * CFrame.Angles(0, 0, math.rad(45)), Color3.fromRGB(120, 220, 255), Enum.Material.Neon)
+	for _, sx in ipairs({ -1, 1 }) do
+		gp(Vector3.new(1.8, 1.4, 2.4), CFrame.new(sx * 3, 11.7, 0), gold, Enum.Material.Metal) -- Schulterpanzer
+		gp(Vector3.new(1.3, 4.4, 1.3), CFrame.new(sx * 3, 9.3, 0.3) * CFrame.Angles(math.rad(sx > 0 and -25 or 0), 0, 0), stone)
+		-- Flügel: gestaffelte Federn
+		for i = 1, 7 do
+			local len = 7.5 - i * 0.6
+			gp(Vector3.new(0.4, 1.1, len), CFrame.new(sx * (2.2 + i * 0.5), 12.4 + i * 0.55 - i * i * 0.07, -1.6 - len / 2 * 0.6) * CFrame.Angles(math.rad(-35 + i * 9), sx * math.rad(-38), 0), i % 2 == 0 and stone or Color3.fromRGB(240, 244, 252))
+		end
+	end
+	gp(Vector3.new(2.2, 2.4, 2.2), CFrame.new(0, 13.6, 0), stone)
+	gp(Vector3.new(2.5, 1.1, 2.5), CFrame.new(0, 14.7, 0), gold, Enum.Material.Metal) -- Helm
+	gp(Vector3.new(0.5, 1.6, 0.5), CFrame.new(0, 15.8, 0), gold, Enum.Material.Metal)
+	for _, sx in ipairs({ -1, 1 }) do
+		local eye = gp(Vector3.new(0.45, 0.25, 0.1), CFrame.new(sx * 0.5, 13.8, 1.12), Color3.fromRGB(140, 230, 255), Enum.Material.Neon)
+		eye.CanCollide = false
+	end
+	-- Speer
+	gp(Vector3.new(0.45, 17, 0.45), CFrame.new(3.4, 9.6, 1.6), gold, Enum.Material.Metal)
+	gp(Vector3.new(1, 2.2, 0.3), CFrame.new(3.4, 19, 1.6) * CFrame.Angles(0, 0, math.rad(45)), Color3.fromRGB(150, 230, 255), Enum.Material.Neon)
+	local glow = gp(Vector3.new(1, 1, 1), CFrame.new(0, 9.8, 2), Color3.new(1, 1, 1))
+	glow.Transparency = 1
+	glow.CanCollide = false
+	light(glow, Color3.fromRGB(150, 220, 255), 26, 1.6)
+	g.Parent = f
+	-- Wächter-Truhe zu Füßen des Wächters
+	chest(f, "Sky_Waechter", CFrame.lookAt(top + Vector3.new(0, 0, 3), top + Vector3.new(0, 0, -10)), 2)
+	return top
 end
 
 ----------------------------------------------------------------------------
@@ -350,22 +646,26 @@ function WorldBuilder.BuildCanyonAndIslands()
 		end
 		-- Weg aus Steinplatten
 		block(walls, Vector3.new(18, 1, segment), E * CFrame.new(0, 0.5, z), i % 2 == 0 and Color3.fromRGB(176, 170, 160) or Color3.fromRGB(160, 154, 146), { Studs = true, Name = "Path" })
-		if i % 3 == 0 then -- Fackeln
-			for side = -1, 1, 2 do
-				block(walls, Vector3.new(0.8, 6, 0.8), E * CFrame.new(side * 10.5, 3.5, z), COLORS.WoodDark)
-				local flame = block(walls, Vector3.new(1.4, 1.4, 1.4), E * CFrame.new(side * 10.5, 7, z), Color3.fromRGB(255, 160, 60), { Material = Enum.Material.Neon, CanCollide = false })
-				light(flame, Color3.fromRGB(255, 170, 90), 22, 1.4)
-			end
+		if i % 3 == 0 then -- sanftes Licht statt Fackeln (unsichtbare Lichtquelle)
+			local lamp = block(walls, Vector3.new(1, 1, 1), E * CFrame.new(0, 14, z), Color3.new(1, 1, 1), { Transparency = 1, CanCollide = false, CastShadow = false, CanQuery = false, Name = "PathLight" })
+			light(lamp, Color3.fromRGB(255, 238, 214), 30, 0.75)
 		end
 	end
 
-	-- Aussichtspunkt an der Klippe
+	-- Aussichtspunkt an der Klippe (mit Felsfundament – nichts schwebt)
 	local cliffTop = E * CFrame.new(0, 0, -cfg.Length - 10)
-	block(f, Vector3.new(40, 2, 22), cliffTop * CFrame.new(0, 0, 0), Color3.fromRGB(170, 164, 156), { Studs = true, Name = "Overlook" })
-	for x = -19, 19, 3.8 do
-		block(f, Vector3.new(0.8, 3.4, 0.8), cliffTop * CFrame.new(x, 2.7, -10.6), COLORS.WoodDark)
+	block(f, Vector3.new(40, 2, 22), cliffTop, Color3.fromRGB(170, 164, 156), { Studs = true, Name = "Overlook" })
+	for l = 0, 5 do
+		local w = 44 - l * 3
+		block(f, Vector3.new(w, 12, 26 - l * 2), cliffTop * CFrame.new(rng:NextNumber(-1, 1), -7 - l * 12, l * 0.8), COLORS.Rock[(l % #COLORS.Rock) + 1], { Name = "CliffRock" })
 	end
-	block(f, Vector3.new(40, 0.6, 0.6), cliffTop * CFrame.new(0, 4.2, -10.6), COLORS.Wood)
+	for x = -19, 19, 3.8 do
+		if math.abs(x) > 5 then
+			block(f, Vector3.new(0.8, 3.4, 0.8), cliffTop * CFrame.new(x, 2.7, -10.6), COLORS.WoodDark)
+		end
+	end
+	block(f, Vector3.new(14.5, 0.6, 0.6), cliffTop * CFrame.new(-12.6, 4.2, -10.6), COLORS.Wood)
+	block(f, Vector3.new(14.5, 0.6, 0.6), cliffTop * CFrame.new(12.6, 4.2, -10.6), COLORS.Wood)
 	-- Wegweiser
 	local sign = block(f, Vector3.new(10, 3.4, 0.6), cliffTop * CFrame.new(-14, 6, -6) * CFrame.Angles(0, math.rad(15), 0), COLORS.Wood, { Name = "Sign" })
 	block(f, Vector3.new(0.8, 7, 0.8), cliffTop * CFrame.new(-14, 2.5, -6), COLORS.WoodDark)
@@ -382,74 +682,49 @@ function WorldBuilder.BuildCanyonAndIslands()
 	t.TextColor3 = Color3.fromRGB(255, 240, 200)
 	t.Parent = sg
 
-	-- Serpentinen die Klippe hinunter (an der Klippenwand)
-	local drop = cfg.CliffDrop
-	local ramps = math.ceil(drop / 18)
-	local rampLen = 56
-	local wallCF = cliffTop * CFrame.new(0, -drop / 2, -14)
-	block(f, Vector3.new(100, drop + 6, 10), wallCF, COLORS.Rock[2], { Name = "CliffFace" })
-	local y = -1
-	local x = 0
-	local dir = 1
-	for r = 1, ramps do
-		local startPos = cliffTop * CFrame.new(x, y, -24)
-		local endX = x + dir * rampLen
-		local endY = y - drop / ramps
-		local endPos = cliffTop * CFrame.new(endX, endY, -24)
-		local mid = (startPos.Position + endPos.Position) / 2
-		block(f, Vector3.new(12, 1.2, (endPos.Position - startPos.Position).Magnitude + 1), CFrame.lookAt(mid, endPos.Position), r % 2 == 0 and Color3.fromRGB(166, 160, 152) or Color3.fromRGB(150, 144, 138), { Studs = true, Name = "Ramp" })
-		-- Geländer außen
-		block(f, Vector3.new(0.6, 2.6, (endPos.Position - startPos.Position).Magnitude), CFrame.lookAt(mid, endPos.Position) * CFrame.new(-dir * 6, 1.6, 0), COLORS.WoodDark)
-		-- Wendepodest
-		block(f, Vector3.new(16, 1.2, 16), CFrame.new(endPos.Position) * cliffTop.Rotation, Color3.fromRGB(176, 170, 160), { Studs = true, Name = "Landing" })
-		x, y, dir = endX, endY, -dir
-		if r == 1 then
-			-- Verbindung Aussichtspunkt -> erste Rampe
-			block(f, Vector3.new(12, 1.2, 16), cliffTop * CFrame.new(0, -0.5, -16), Color3.fromRGB(176, 170, 160), { Studs = true })
-		end
-	end
-	local bottom = (cliffTop * CFrame.new(x, y, -24)).Position
-	local B = CFrame.new(bottom) * cliffTop.Rotation
-
-	-- Startplattform + Wolkenmeer
-	block(f, Vector3.new(24, 2, 24), B * CFrame.new(0, -1, -14), Color3.fromRGB(176, 170, 160), { Studs = true, Name = "LaunchPad" })
-	for _ = 1, 14 do
-		cloudCluster(f, (B * CFrame.new(rng:NextNumber(-220, 220), -90 + rng:NextNumber(-20, 10), rng:NextNumber(-420, 20))).Position, rng:NextNumber(30, 60))
+	-- Wolkenmeer weit unter den Inseln (weiche Wolken statt Würfel)
+	local B = cliffTop
+	local clouds = folder("CloudSea", f)
+	for _ = 1, 26 do
+		cloudCluster(clouds, (B * CFrame.new(rng:NextNumber(-260, 260), -92 + rng:NextNumber(-10, 6), rng:NextNumber(-520, -30))).Position, rng:NextNumber(34, 64))
 	end
 
-	-- Inseln (Position relativ zur Startplattform, -Z = weiter weg)
+	-- Inseln (Position relativ zum Aussichtspunkt, -Z = weiter weg); alle über Brücken erreichbar,
+	-- der Himmelsturm nur über den schweren Felsnadel-Parkour
 	local islands = {
-		{ Id = "Landeplatz", Offset = Vector3.new(0, -6, -90), Radius = 30 },
-		{ Id = "Arena", Offset = Vector3.new(-115, 8, -200), Radius = 46 },
-		{ Id = "Schatz", Offset = Vector3.new(115, 22, -190), Radius = 28 },
-		{ Id = "Kristall", Offset = Vector3.new(0, 42, -300), Radius = 24 },
-		{ Id = "Turm", Offset = Vector3.new(-70, 66, -380), Radius = 20 },
+		{ Id = "Landeplatz", Offset = Vector3.new(0, -3, -96), Radius = 30 },
+		{ Id = "Arena", Offset = Vector3.new(-118, 1, -206), Radius = 46 },
+		{ Id = "Schatz", Offset = Vector3.new(118, 6, -196), Radius = 28 },
+		{ Id = "Kristall", Offset = Vector3.new(0, 14, -300), Radius = 24 },
+		{ Id = "Turm", Offset = Vector3.new(-82, 62, -430), Radius = 20 },
 	}
 	local centers = {}
 	local skyFolder = folder("SkyIslands", f)
+	local CRYSTAL_COLORS = { Color3.fromRGB(120, 220, 255), Color3.fromRGB(176, 140, 255), Color3.fromRGB(150, 245, 230) }
 	for _, spec in ipairs(islands) do
 		local c = (B * CFrame.new(spec.Offset)).Position
 		centers[spec.Id] = { Center = c, Radius = spec.Radius }
 		local isl = island(skyFolder, "Island_" .. spec.Id, c, spec.Radius)
-		-- Wasserfall an der Außenkante
-		local ang = rng:NextNumber(0, math.pi * 2)
-		local outward = Vector3.new(math.cos(ang), 0, math.sin(ang))
-		waterfall(isl, c + outward * (spec.Radius - 4) + Vector3.new(0, 1.6, 0), outward, 70)
+		if spec.Id ~= "Turm" then
+			local ang = rng:NextNumber(0, math.pi * 2)
+			local outward = Vector3.new(math.cos(ang), 0, math.sin(ang))
+			waterfall(isl, c + outward * (spec.Radius - 4) + Vector3.new(0, 1.6, 0), outward, 46)
+		end
 		if spec.Id == "Landeplatz" then
 			voxelTree(isl, c + Vector3.new(-14, 1.5, 6), 1)
-			ruinArch(isl, CFrame.new(c + Vector3.new(10, 1.5, -8)), 10, 10)
+			ruinArch(isl, CFrame.new(c + Vector3.new(12, 1.5, -6)), 10, 10)
+			crystalCluster(isl, c + Vector3.new(-6, 1.5, -14), 0.8, CRYSTAL_COLORS[1], true)
 		elseif spec.Id == "Arena" then
-			-- Kampfplattform + Runenring + Säulen; Boss-Platz für spätere Himmelsbosse
 			block(isl, Vector3.new(1.2, 60, 60), CFrame.new(c + Vector3.new(0, 1.7, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(176, 172, 166), { Shape = Enum.PartType.Cylinder, Name = "ArenaFloor" })
 			block(isl, Vector3.new(1.3, 52, 52), CFrame.new(c + Vector3.new(0, 1.8, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(120, 170, 255), { Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon, Transparency = 0.6, CanCollide = false })
 			block(isl, Vector3.new(1.4, 48, 48), CFrame.new(c + Vector3.new(0, 1.85, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(176, 172, 166), { Shape = Enum.PartType.Cylinder, CanCollide = false })
 			for i = 1, 8 do
 				local a = i / 8 * math.pi * 2
 				local p = c + Vector3.new(math.cos(a) * 34, 1.5, math.sin(a) * 34)
-				local h = rng:NextNumber(8, 16)
-				block(isl, Vector3.new(3.4, h, 3.4), CFrame.new(p + Vector3.new(0, h / 2, 0)), pick(COLORS.Rock))
-				local crystal = block(isl, Vector3.new(1.6, 3, 1.6), CFrame.new(p + Vector3.new(0, h + 1.6, 0)) * CFrame.Angles(0, a, math.rad(10)), Color3.fromRGB(140, 190, 255), { Material = Enum.Material.Neon, CanCollide = false })
-				light(crystal, Color3.fromRGB(140, 190, 255), 12, 1.2)
+				local h = rng:NextNumber(8, 14)
+				block(isl, Vector3.new(3.6, h, 3.6), CFrame.new(p + Vector3.new(0, h / 2, 0)), pick(COLORS.Rock), { Studs = true })
+				block(isl, Vector3.new(4.4, 1, 4.4), CFrame.new(p + Vector3.new(0, h + 0.5, 0)), COLORS.Rock[3], { Studs = true })
+				crystalCluster(isl, p + Vector3.new(0, h + 1, 0), 0.45, CRYSTAL_COLORS[(i % 3) + 1], i % 2 == 0)
 			end
 			local anchorsFolder = Anchors.Folder()
 			if anchorsFolder and not Anchors.Get("BossSpawn_SkyArena") then
@@ -465,48 +740,84 @@ function WorldBuilder.BuildCanyonAndIslands()
 		elseif spec.Id == "Schatz" then
 			for i = 1, 3 do
 				local a = i / 3 * math.pi * 2
-				chest(isl, "Sky_Schatz_" .. i, CFrame.new(c + Vector3.new(math.cos(a) * 10, 1.5, math.sin(a) * 10)) * CFrame.Angles(0, -a + math.pi / 2, 0))
+				chest(isl, "Sky_Schatz_" .. i, CFrame.lookAt(c + Vector3.new(math.cos(a) * 10, 1.5, math.sin(a) * 10), c + Vector3.new(0, 1.5, 0)) * CFrame.Angles(0, math.pi, 0), 1)
 			end
 			voxelTree(isl, c + Vector3.new(0, 1.5, 0), 0.9)
 		elseif spec.Id == "Kristall" then
-			for i = 1, 9 do
-				local a = rng:NextNumber(0, math.pi * 2)
-				local d = rng:NextNumber(4, spec.Radius - 5)
-				local h = rng:NextNumber(4, 11)
-				local cr = block(isl, Vector3.new(2, h, 2), CFrame.new(c + Vector3.new(math.cos(a) * d, 1.5 + h / 2, math.sin(a) * d)) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), a, rng:NextNumber(-0.3, 0.3)),
-					i % 2 == 0 and Color3.fromRGB(120, 230, 255) or Color3.fromRGB(170, 140, 255), { Material = Enum.Material.Glass, Transparency = 0.2 })
-				if i % 3 == 0 then
-					light(cr, cr.Color, 16, 1.5)
-				end
+			for i = 1, 7 do
+				local a = i / 7 * math.pi * 2 + rng:NextNumber(-0.25, 0.25)
+				local d = rng:NextNumber(9, spec.Radius - 5)
+				crystalCluster(isl, c + Vector3.new(math.cos(a) * d, 1.5, math.sin(a) * d), rng:NextNumber(0.7, 1.15), CRYSTAL_COLORS[(i % 3) + 1], i % 2 == 1)
 			end
-			chest(isl, "Sky_Kristall_1", CFrame.new(c + Vector3.new(6, 1.5, 0)))
-			chest(isl, "Sky_Kristall_2", CFrame.new(c + Vector3.new(-6, 1.5, 4)) * CFrame.Angles(0, math.pi, 0))
+			chest(isl, "Sky_Kristall_1", CFrame.lookAt(c + Vector3.new(5, 1.5, 2), c + Vector3.new(5, 1.5, 12)), 1)
+			chest(isl, "Sky_Kristall_2", CFrame.lookAt(c + Vector3.new(-5, 1.5, 2), c + Vector3.new(-5, 1.5, 12)), 1)
 		elseif spec.Id == "Turm" then
-			for level = 0, 6 do
-				for k = 0, 7 do
-					if not (level < 2 and k == 0) and rng:NextNumber() > 0.08 + level * 0.05 then
-						local a = k / 8 * math.pi * 2
-						block(isl, Vector3.new(3.4, 3, 3.4), CFrame.new(c + Vector3.new(math.cos(a) * 6, 3 + level * 3, math.sin(a) * 6)) * CFrame.Angles(0, -a, 0), pick(COLORS.Rock), { Studs = level == 6 })
-					end
-				end
-			end
-			chest(isl, "Sky_Turm_1", CFrame.new(c + Vector3.new(0, 1.5, 0)))
+			skyTower(isl, c + Vector3.new(0, 1.5, 0))
 		end
 	end
-	-- Brücken
+
+	-- Hängebrücken (mit Brückenköpfen an beiden Enden)
 	local function edge(fromId: string, toId: string)
 		local a, b = centers[fromId], centers[toId]
 		local dir = Vector3.new(b.Center.X - a.Center.X, 0, b.Center.Z - a.Center.Z).Unit
-		return a.Center + dir * (a.Radius - 3) + Vector3.new(0, 1.6, 0), b.Center - dir * (b.Radius - 3) + Vector3.new(0, 1.6, 0)
+		return a.Center + dir * (a.Radius - 4) + Vector3.new(0, 1.5, 0), b.Center - dir * (b.Radius - 4) + Vector3.new(0, 1.5, 0)
 	end
-	local pad = (B * CFrame.new(0, 0, -26)).Position
 	local land = centers.Landeplatz
-	local toLand = Vector3.new(land.Center.X - pad.X, 0, land.Center.Z - pad.Z).Unit
-	ropeBridge(skyFolder, pad, land.Center - toLand * (land.Radius - 3) + Vector3.new(0, 1.6, 0), 7)
-	for _, pair in ipairs({ { "Landeplatz", "Arena" }, { "Landeplatz", "Schatz" }, { "Arena", "Kristall" }, { "Schatz", "Kristall" }, { "Kristall", "Turm" } }) do
+	local start = (cliffTop * CFrame.new(0, 1, -11)).Position
+	local toLand = Vector3.new(land.Center.X - start.X, 0, land.Center.Z - start.Z).Unit
+	ropeBridge(skyFolder, start, land.Center - toLand * (land.Radius - 4) + Vector3.new(0, 1.5, 0), 8)
+	for _, pair in ipairs({ { "Landeplatz", "Arena" }, { "Landeplatz", "Schatz" }, { "Arena", "Kristall" }, { "Schatz", "Kristall" } }) do
 		local a, b = edge(pair[1], pair[2])
 		ropeBridge(skyFolder, a, b, 6)
 	end
+
+	-- Schwerer Parkour zum Himmelsturm: Felsnadeln, die aus dem Wolkenmeer aufragen
+	do
+		local pk = folder("HimmelsturmParkour", skyFolder)
+		local kr, tu = centers.Kristall, centers.Turm
+		local flatDir = Vector3.new(tu.Center.X - kr.Center.X, 0, tu.Center.Z - kr.Center.Z).Unit
+		local side = flatDir:Cross(Vector3.yAxis).Unit
+		local s = kr.Center + flatDir * (kr.Radius - 1) + Vector3.new(0, 1.5, 0)
+		local e = tu.Center - flatDir * (tu.Radius - 1) + Vector3.new(0, 1.5, 0)
+		local n = 15
+		local floorY = (B * CFrame.new(0, -110, 0)).Position.Y
+		for i = 1, n do
+			local k = i / (n + 1)
+			local wobble = math.sin(k * math.pi * 2.2) * 13
+			local top = s:Lerp(e, k) + side * wobble
+			local rest = (i == 5 or i == 10)
+			local w = rest and 8 or (i % 3 == 0 and 3.4 or 4.2)
+			local depth = top.Y - floorY
+			-- Kappe
+			block(pk, Vector3.new(w, 1.2, w), CFrame.new(top - Vector3.new(0, 0.6, 0)) * CFrame.Angles(0, i * 0.7, 0), rest and COLORS.Rock[3] or pick(COLORS.Grass), { Studs = true, Name = "ParkourTop" })
+			-- Nadel nach unten bis ins Wolkenmeer, unten breiter
+			local segs = 3
+			for sgi = 1, segs do
+				local h = depth / segs
+				local ww = w + sgi * 1.6
+				block(pk, Vector3.new(ww, h, ww), CFrame.new(top - Vector3.new(0, 1.2 + h * (sgi - 0.5), 0)) * CFrame.Angles(0, i * 0.7 + sgi * 0.3, 0), COLORS.Rock[((i + sgi) % #COLORS.Rock) + 1], { CastShadow = false })
+			end
+			if rest then
+				crystalCluster(pk, top + side * 2.2 + flatDir * 2.2, 0.35, CRYSTAL_COLORS[1], true)
+			end
+		end
+	end
+
+	-- Wer abstürzt, landet wieder am Aussichtspunkt
+	do
+		local catcher = block(f, Vector3.new(900, 4, 700), B * CFrame.new(0, -125, -330), Color3.new(0, 0, 0), { Transparency = 1, CanCollide = false, CastShadow = false, Name = "FallCatcher" })
+		local backTo = cliffTop * CFrame.new(0, 4, 4)
+		catcher.Touched:Connect(function(hit)
+			local ch = hit.Parent
+			local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+			local hrp = ch and ch:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hum and hrp then
+				hrp.AssemblyLinearVelocity = Vector3.zero
+				ch:PivotTo(backTo)
+			end
+		end)
+	end
+
 	-- Status für die Karte
 	local status = ReplicatedStorage:FindFirstChild("WorldStatus") or Instance.new("Configuration")
 	status.Name = "WorldStatus"

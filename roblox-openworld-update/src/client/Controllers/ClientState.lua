@@ -60,7 +60,7 @@ end
 local busFolder = Instance.new("Folder")
 busFolder.Name = "OpenWorldUIBus"
 ClientState.Bus = {}
-for _, name in ipairs({ "OpenShop", "OpenMap", "OpenRank", "CloseAll" }) do
+for _, name in ipairs({ "OpenShop", "OpenMap", "OpenRank", "CloseAll", "PlayCards" }) do
 	local e = Instance.new("BindableEvent")
 	e.Name = name
 	e.Parent = busFolder

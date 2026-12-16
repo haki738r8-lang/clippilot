@@ -223,6 +223,9 @@ end
 
 local bossMarkers = {}
 local function drawBosses()
+	if ReplicatedStorage:FindFirstChild("WeltDaten") then
+		return -- im Hauptspiel: alte Update-Bosse/Golems entfernt
+	end
 	local statusFolder = ReplicatedStorage:FindFirstChild("BossStatus")
 	for _, config in ipairs(Bosses.List) do
 		local function status()
@@ -258,6 +261,9 @@ end
 
 local golemMarkers = {}
 local function drawGolems()
+	if ReplicatedStorage:FindFirstChild("WeltDaten") then
+		return -- im Hauptspiel: alte Update-Bosse/Golems entfernt
+	end
 	for _, config in ipairs(Golems.List) do
 		local m = marker({ Name = "Golem_" .. config.Id, Icon = "Golem", IconColor = Color3.fromRGB(200, 255, 170), Ring = config.Color, Bg = Color3.fromRGB(50, 90, 50), Size = 30, ZIndex = 25, Label = config.Name, DetailLabel = true, Tooltip = function()
 			local claims = ClientState.Profile and ClientState.Profile.GolemClaims or {}
@@ -539,6 +545,7 @@ function MapController.Open()
 		return
 	end
 	state.Open = true
+	player:SetAttribute("OW_Kino", true) -- Spiel-HUD ausblenden, solange die Karte offen ist
 	build()
 	applyCanvas(false)
 	updateDynamic()
@@ -557,6 +564,7 @@ function MapController.Close()
 		return
 	end
 	state.Open = false
+	player:SetAttribute("OW_Kino", false)
 	for _, c in ipairs(conns) do
 		c:Disconnect()
 	end

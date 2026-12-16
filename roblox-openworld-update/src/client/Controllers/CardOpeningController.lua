@@ -528,7 +528,7 @@ local function runBatch(card, batch: { any }, ui, cam: Camera, stage: Folder, sk
 		end
 	end)
 
-	local hint = UI.Label({ Text = "Tippe auf eine Karte, um sie aufzudecken", Size = UDim2.new(0.6, 0, 0, 30), Position = UDim2.new(0.5, 0, 1, -130), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 5, Parent = ui, MaxTextSize = 26, Color = UI.Colors.TextDim })
+	local hint = UI.Label({ Text = "Tippe eine Karte an", Size = UDim2.new(0.6, 0, 0, 30), Position = UDim2.new(0.5, 0, 1, -110), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 5, Parent = ui, MaxTextSize = 26, Color = UI.Colors.TextDim })
 	local revealAllRequested = false
 	local allButton = UI.Button({ Text = "Alle aufdecken", Color = card.Palette.Back:Lerp(card.Palette.BackLight, 0.4), Size = UDim2.fromOffset(230, 56), Position = UDim2.new(0.5, 0, 1, -60), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 5, Parent = ui, OnClick = function()
 		revealAllRequested = true
@@ -578,70 +578,6 @@ local function runBatch(card, batch: { any }, ui, cam: Camera, stage: Folder, sk
 	end
 end
 
-local function summary(card, results, ui): ()
-	local done = Instance.new("BindableEvent")
-	local holder, body = UI.Panel({ Size = UDim2.new(0.62, 0, 0.66, 0), Position = UDim2.fromScale(0.5, 0.5), Top = card.Palette.Back:Lerp(UI.Colors.PanelLight, 0.4), Bottom = card.Palette.Space:Lerp(UI.Colors.PanelDark, 0.3), StrokeColor = card.Palette.Trim, ZIndex = 10, Parent = ui })
-	UI.New("UISizeConstraint", { MinSize = Vector2.new(340, 320), MaxSize = Vector2.new(900, 640), Parent = holder })
-	UI.Label({ Text = card.Name .. "  ×" .. #results, Size = UDim2.new(1, -40, 0, 46), Position = UDim2.fromOffset(20, 12), ZIndex = 11, Parent = body, Color = card.Palette.Trim, MaxTextSize = 40 })
-	-- Summen
-	local totals = { Coins = 0, Gems = 0, XP = 0, RankPoints = 0 }
-	local items = {}
-	for _, r in ipairs(results) do
-		if totals[r.Type] then
-			totals[r.Type] += r.Amount
-		else
-			table.insert(items, r)
-		end
-	end
-	local sumRow = UI.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -40, 0, 40), Position = UDim2.fromOffset(20, 62), ZIndex = 11, Parent = body })
-	UI.New("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 16), Parent = sumRow })
-	for _, key in ipairs({ "Coins", "Gems", "XP", "RankPoints" }) do
-		if totals[key] > 0 then
-			local cell = UI.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(170, 40), ZIndex = 11, Parent = sumRow })
-			local ic = UI.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(36, 36), Position = UDim2.fromOffset(0, 2), ZIndex = 12, Parent = cell })
-			UI.GlyphIcon(rewardIcon({ Type = key }), key == "Coins" and UI.Colors.Coins or key == "Gems" and UI.Colors.Gems or key == "XP" and Color3.fromRGB(140, 220, 255) or Color3.fromRGB(200, 150, 255), ic, 12)
-			local big, small = rewardText({ Type = key, Amount = totals[key] })
-			UI.Label({ Text = big .. " " .. small, Size = UDim2.new(1, -42, 1, 0), Position = UDim2.fromOffset(42, 0), XAlign = Enum.TextXAlignment.Left, ZIndex = 12, Parent = cell, MaxTextSize = 20 })
-		end
-	end
-	-- Raster aller Karten
-	local grid = UI.New("ScrollingFrame", { BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.new(1, -40, 1, -190), Position = UDim2.fromOffset(20, 110), ScrollBarThickness = 6, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), ZIndex = 11, Parent = body })
-	UI.New("UIGridLayout", { CellSize = UDim2.fromOffset(92, 128), CellPadding = UDim2.fromOffset(10, 10), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
-	local sorted = table.clone(results)
-	table.sort(sorted, function(a, b)
-		local ta = (Cards.RarityById[a.Rarity] or Cards.Rarities[1]).Tier
-		local tb = (Cards.RarityById[b.Rarity] or Cards.Rarities[1]).Tier
-		if ta ~= tb then
-			return ta > tb
-		end
-		return a.Index < b.Index
-	end)
-	for k, r in ipairs(sorted) do
-		local rarity = Cards.RarityById[r.Rarity] or Cards.Rarities[1]
-		local tile = UI.New("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), LayoutOrder = k, ZIndex = 12, Parent = grid })
-		UI.Corner(tile, 12)
-		UI.Gradient(tile, rarity.Color:Lerp(Color3.new(1, 1, 1), 0.3), rarity.Color:Lerp(Color3.new(0, 0, 0), 0.5))
-		UI.Stroke(tile, 3, rarity.Tier >= 4 and card.Palette.Trim or UI.Colors.Stroke)
-		local ic = UI.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(52, 52), Position = UDim2.new(0.5, 0, 0, 12), AnchorPoint = Vector2.new(0.5, 0), ZIndex = 13, Parent = tile })
-		UI.GlyphIcon(rewardIcon(r), r.Type == "Item" and rarity.Color or Color3.new(1, 1, 1), ic, 13)
-		local big = rewardText(r)
-		UI.Label({ Text = big, Size = UDim2.new(1, -8, 0, 22), Position = UDim2.new(0.5, 0, 0, 70), AnchorPoint = Vector2.new(0.5, 0), ZIndex = 13, Parent = tile, MaxTextSize = 18 })
-		UI.Label({ Text = rarity.Name, Size = UDim2.new(1, -8, 0, 16), Position = UDim2.new(0.5, 0, 1, -24), AnchorPoint = Vector2.new(0.5, 0), ZIndex = 13, Parent = tile, MaxTextSize = 14, Color = Color3.fromRGB(240, 240, 250) })
-		tile.Visible = false
-		task.delay(0.03 * k, function()
-			tile.Visible = true
-			UI.PopIn(tile, 0.2)
-		end)
-	end
-	UI.Button({ Text = "Fertig", Color = UI.Colors.Green, Size = UDim2.fromOffset(200, 54), Position = UDim2.new(0.5, 0, 1, -44), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 12, Parent = body, OnClick = function()
-		done:Fire()
-	end })
-	UI.PopIn(holder, 0.35)
-	done.Event:Wait()
-	done:Destroy()
-	holder:Destroy()
-end
-
 -- Öffentliche API: spielt die Öffnung ab und kehrt danach zurück
 function CardOpeningController.Play(cardId: string, results: { any })
 	local card = Cards.ById[cardId]
@@ -649,6 +585,14 @@ function CardOpeningController.Play(cardId: string, results: { any })
 		return
 	end
 	playing = true
+	-- Während der Animation: komplettes HUD aus (eigenes + Spiel-HUD + Touch-Steuerung)
+	local lp = game:GetService("Players").LocalPlayer
+	lp:SetAttribute("OW_Kino", true)
+	local touchGui = lp:FindFirstChild("PlayerGui") and lp.PlayerGui:FindFirstChild("TouchGui")
+	local touchWas = touchGui and touchGui:IsA("ScreenGui") and touchGui.Enabled
+	if touchGui and touchGui:IsA("ScreenGui") then
+		touchGui.Enabled = false
+	end
 	local mainGui = ClientState.Gui()
 	local wasEnabled = mainGui.Enabled
 	mainGui.Enabled = false
@@ -671,10 +615,6 @@ function CardOpeningController.Play(cardId: string, results: { any })
 	UI.Tween(fade, 0.5, { BackgroundTransparency = 1 })
 
 	local skipAll = { value = false }
-	local skipBtn = UI.Button({ Text = "Überspringen", Color = Color3.fromRGB(70, 72, 96), Size = UDim2.fromOffset(180, 46), Position = UDim2.new(1, -24, 0, 24), AnchorPoint = Vector2.new(1, 0), ZIndex = 6, Parent = ui, OnClick = function()
-		skipAll.value = true
-	end })
-	local counter = UI.Label({ Text = "", Size = UDim2.fromOffset(240, 36), Position = UDim2.fromOffset(24, 24), XAlign = Enum.TextXAlignment.Left, ZIndex = 6, Parent = ui, MaxTextSize = 28, Color = card.Palette.Trim })
 
 	local ok, err = pcall(function()
 		local total = #results
@@ -684,13 +624,9 @@ function CardOpeningController.Play(cardId: string, results: { any })
 			for k = i, math.min(total, i + BATCH - 1) do
 				table.insert(batch, results[k])
 			end
-			counter.Text = string.format("Karten %d–%d von %d", i, i + #batch - 1, total)
 			runBatch(card, batch, ui, cam, stage, skipAll)
 			i += BATCH
 		end
-		skipBtn.Visible = false
-		counter.Visible = false
-		summary(card, results, ui)
 	end)
 	if not ok then
 		warn("[CardOpening] Fehler:", err)
@@ -705,7 +641,15 @@ function CardOpeningController.Play(cardId: string, results: { any })
 		cam.CFrame = savedCF
 	end
 	ui:Destroy()
+	-- Reste aller Effekte sicher entfernen (keine hängenden Ringe/Strahlen)
+	for _, child in ipairs(VFX.Folder():GetChildren()) do
+		child:Destroy()
+	end
 	mainGui.Enabled = wasEnabled
+	if touchGui and touchGui.Parent and touchGui:IsA("ScreenGui") then
+		touchGui.Enabled = touchWas ~= false
+	end
+	lp:SetAttribute("OW_Kino", false)
 	playing = false
 end
 
