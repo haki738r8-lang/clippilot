@@ -67,15 +67,33 @@ function HudController.Init()
 
 	local buttons = UI.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 96), Position = UDim2.fromOffset(0, 54), Parent = root })
 	UI.New("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = buttons })
-	roundButton(buttons, "Cards", "SHOP", Color3.fromRGB(190, 140, 255), 1, function()
+	roundButton(buttons, "Cards", (ReplicatedStorage:FindFirstChild("WeltDaten") and "KARTEN" or "SHOP"), Color3.fromRGB(190, 140, 255), 1, function()
 		ClientState.Bus.OpenShop:Fire()
 	end)
 	local rankBtn = roundButton(buttons, "Rank", "RANG", Color3.fromRGB(255, 210, 90), 2, function()
 		ClientState.Bus.OpenRank:Fire()
 	end)
-	roundButton(buttons, "Map", "KARTE", Color3.fromRGB(120, 220, 140), 3, function()
-		ClientState.Bus.OpenMap:Fire()
-	end)
+	local isHost = ReplicatedStorage:FindFirstChild("WeltDaten") ~= nil
+	if not isHost then
+		roundButton(buttons, "Map", "KARTE", Color3.fromRGB(120, 220, 140), 3, function()
+			ClientState.Bus.OpenMap:Fire()
+		end)
+	else
+		-- RunenRift: Münzen/Kristalle zeigt euer HUD schon; euer KARTE-Knopf öffnet die neue Karte.
+		-- SHOP + RANG stehen als Spalte neben LOBBY/KARTE (frei von FLIEGEN/BOOST/Kampfknöpfen).
+		pills.Visible = false
+		root.Size = UDim2.fromOffset(80, 190)
+		root.AnchorPoint = Vector2.new(0, 0.5)
+		root.Position = UDim2.new(0, 96, 0.5, 0)
+		buttons.Position = UDim2.fromOffset(0, 0)
+		buttons.Size = UDim2.new(1, 0, 1, 0)
+		local layout = buttons:FindFirstChildOfClass("UIListLayout")
+		if layout then
+			layout.FillDirection = Enum.FillDirection.Vertical
+			layout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+			layout.Padding = UDim.new(0, 4)
+		end
+	end
 	buttons.Visible = HudController.ShowButtons
 
 	-- kleines 3D-Rang-Emblem über dem RANG-Button

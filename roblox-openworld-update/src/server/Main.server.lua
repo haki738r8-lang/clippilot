@@ -62,6 +62,11 @@ if IS_HOST then
 	step("BossService", BossService.Init)
 	step("GolemService", GolemService.Init)
 	HostBridge.InstallCombatHook(BossService)
+	-- Duell-Einladungen des Hauptspiels laufen über die neue PvP-Anfrage-UI
+	local G: any = _G
+	G.OpenWorldPvPAnfrage = function(from: Player, to: Player)
+		PvPRequestService.Send(from, to)
+	end
 	task.spawn(function()
 		HostBridge.WaitForWorld()
 		step("Boss-Arenen", require(Services.WorldBuilder).BuildBossArenas)

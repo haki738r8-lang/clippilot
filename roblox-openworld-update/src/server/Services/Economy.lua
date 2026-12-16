@@ -190,6 +190,10 @@ function Economy.AddXP(player: Player, amount: number)
 	end
 	local final = math.floor(amount * Economy.GetMultiplier(player, "XP") + 0.5)
 	profile.XP += final
+	local bridge = hostBridge()
+	if bridge and type(bridge.Geben) == "function" then
+		pcall(bridge.Geben, player, { xp = final })
+	end
 	-- Anschluss an euer Level-System: hier euer XP-Event feuern, z. B.
 	-- ServerStorage.Events.GrantXP:Fire(player, final)
 	return final

@@ -28,6 +28,13 @@ Shop.Items = {
 	{ Id = "Boost_Coins2", Category = "Premium", Filter = "Boosts", Name = "Münz-Boost x2 (30 Min.)", Price = 30, Currency = "Gems", Kind = "Boost", Boost = { Stat = "Coins", Multiplier = 2, Minutes = 30 }, Color = Color3.fromRGB(255, 210, 70) },
 }
 
+-- RunenRift: Waffen, Auren, Skins, Titel und Pässe verkauft euer Rift-Markt bereits.
+-- Dort gibt es jetzt den Reiter „KARTEN“, der diesen Shop nur mit den 3 neuen Karten öffnet.
+if game:GetService("ReplicatedStorage"):FindFirstChild("WeltDaten") then
+	Shop.Categories = { Shop.Categories[1] }
+	Shop.Items = {}
+end
+
 Shop.ItemById = {}
 for _, item in ipairs(Shop.Items) do
 	Shop.ItemById[item.Id] = item
