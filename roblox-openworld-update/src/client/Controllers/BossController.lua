@@ -173,6 +173,26 @@ function Impact.Circle(kind: string, shape, color: Color3, data)
 	elseif kind == "Vortex" then
 		VFX.Vortex(c, color, shape.Radius * 0.5, data.Duration or 3)
 	else -- Slam / Leap
+		local fx = data and data.Fx
+		if fx == "Fire" or fx == "Gold" then
+			local accent = data.Accent or Color3.new(1, 1, 1)
+			-- Bodenrisse (Feuer) bzw. gold-türkise Bögen
+			for i = 1, 9 do
+				local a = i / 9 * math.pi * 2 + math.random() * 0.3
+				local d = Vector3.new(math.cos(a), 0, math.sin(a))
+				local len = shape.Radius * (0.7 + math.random() * 0.4)
+				local crack = VFX.Part({ Material = Enum.Material.Neon, Color = fx == "Fire" and color or (i % 2 == 0 and accent or color), Size = Vector3.new(0.7, 0.2, 1), CFrame = CFrame.lookAt(c + Vector3.new(0, 0.25, 0), c + d + Vector3.new(0, 0.25, 0)), Life = 3 })
+				VFX.Tween(crack, 0.25, { Size = Vector3.new(0.7, 0.2, len), CFrame = CFrame.lookAt(c + d * len / 2 + Vector3.new(0, 0.25, 0), c + d * len + Vector3.new(0, 0.25, 0)) })
+				task.delay(1.6, function()
+					VFX.Tween(crack, 1, { Transparency = 1 })
+				end)
+			end
+			if fx == "Fire" then
+				VFX.Burst(c + Vector3.new(0, 1, 0), { Texture = VFX.Textures.Fire, Color = color, Count = 45, StartSize = 6, Lifetime = 1.1, Speed = NumberRange.new(10, 26), Spread = Vector2.new(90, 25), Acceleration = Vector3.new(0, 10, 0) })
+			else
+				VFX.Shockwave(c, accent, shape.Radius * 1.35, 0.7, 0.5)
+			end
+		end
 		VFX.Shockwave(c, color, shape.Radius * 1.1, 0.6, 0.6)
 		VFX.Shockwave(c, Color3.new(1, 1, 1), shape.Radius * 0.6, 0.35, 0.3)
 		VFX.Debris(c, { Color3.fromRGB(120, 110, 100), color }, 14, 55)
@@ -182,8 +202,18 @@ function Impact.Circle(kind: string, shape, color: Color3, data)
 	end
 end
 
-function Impact.Ring(shape, color: Color3)
+function Impact.Ring(shape, color: Color3, data)
 	local c = shape.Center
+	if data and data.Fx == "Sand" then
+		local mid = (shape.Inner + shape.Outer) / 2
+		for i = 1, 10 do
+			local a = i / 10 * math.pi * 2
+			VFX.Burst(c + Vector3.new(math.cos(a) * mid, 1.5, math.sin(a) * mid), { Texture = VFX.Textures.Smoke, Color = color, Count = 5, StartSize = 6, Lifetime = 1.1, Speed = NumberRange.new(4, 10), Spread = Vector2.new(70, 20), LightEmission = 0 })
+		end
+		if data.Accent then
+			VFX.Shockwave(c, data.Accent, shape.Outer * 0.9, 0.45, 0.4)
+		end
+	end
 	local mid = (shape.Inner + shape.Outer) / 2
 	local count = math.floor(mid * 0.9)
 	for i = 1, count do
@@ -196,8 +226,18 @@ function Impact.Ring(shape, color: Color3)
 	VFX.Shake(0.7, 0.2)
 end
 
-function Impact.Cone(shape, color: Color3)
+function Impact.Cone(shape, color: Color3, data)
 	local dir = Vector3.new(shape.Direction.X, 0, shape.Direction.Z).Unit
+	if data and data.Accent then
+		-- Schlagspur in Akzentfarbe (z. B. Gold + Türkis)
+		local base = CFrame.lookAt(shape.Origin + Vector3.new(0, 5, 0), shape.Origin + Vector3.new(0, 5, 0) + dir)
+		for k = 0, 5 do
+			task.delay(k * 0.03, function()
+				local arc = VFX.Part({ Material = Enum.Material.Neon, Color = k % 2 == 0 and data.Accent or color, Size = Vector3.new(0.4, 0.4, shape.Range * 0.6), CFrame = base * CFrame.Angles(0, math.rad(-30 + k * 12), 0) * CFrame.new(0, -k * 0.5, -shape.Range * 0.35), Life = 0.5 })
+				VFX.Tween(arc, 0.4, { Transparency = 1, Size = Vector3.new(0.05, 0.05, shape.Range) })
+			end)
+		end
+	end
 	local base = CFrame.lookAt(shape.Origin + Vector3.new(0, 2.5, 0), shape.Origin + Vector3.new(0, 2.5, 0) + dir)
 	local half = math.rad(shape.Angle) / 2
 	for i = 0, 8 do
@@ -211,8 +251,34 @@ function Impact.Cone(shape, color: Color3)
 	VFX.Shake(0.6, 0.15)
 end
 
-function Impact.Line(kind: string, shape, color: Color3)
+function Impact.Line(kind: string, shape, color: Color3, data)
 	local dir = Vector3.new(shape.Direction.X, 0, shape.Direction.Z).Unit
+	local fx = data and data.Fx
+	local accent = data and data.Accent or Color3.new(1, 1, 1)
+	if kind == "Charge" and (fx == "Fire" or fx == "Gold") then
+		-- Feuer- bzw. Goldwind-Spur hinter dem Boss
+		for i = 0, 12 do
+			task.delay(i * 0.045, function()
+				local p = shape.Origin + dir * shape.Length * (i / 12)
+				if fx == "Fire" then
+					VFX.Burst(p + Vector3.new(0, 1.5, 0), { Texture = VFX.Textures.Fire, Color = color, Count = 10, StartSize = 5, Lifetime = 0.9, Speed = NumberRange.new(2, 6), Spread = Vector2.new(50, 50), Acceleration = Vector3.new(0, 8, 0) })
+					VFX.Burst(p + Vector3.new(0, 1, 0), { Texture = VFX.Textures.Spark, Color = accent, Count = 8, StartSize = 0.8, Lifetime = 0.8, Speed = NumberRange.new(8, 18) })
+					local scorch = VFX.Part({ Material = Enum.Material.Neon, Color = color, Size = Vector3.new(shape.Width * 0.5, 0.15, shape.Length / 12 + 1), CFrame = CFrame.lookAt(p + Vector3.new(0, 0.2, 0), p + dir + Vector3.new(0, 0.2, 0)), Life = 3 })
+					task.delay(1.5, function()
+						VFX.Tween(scorch, 1.2, { Transparency = 1, Color = Color3.fromRGB(40, 30, 30) })
+					end)
+				else
+					for k = -1, 1, 2 do
+						local streak = VFX.Part({ Material = Enum.Material.Neon, Color = k < 0 and color or accent, Size = Vector3.new(0.35, 0.35, 9), CFrame = CFrame.lookAt(p + Vector3.new(0, 3 + k * 1.5, 0) + dir:Cross(Vector3.yAxis) * k * shape.Width * 0.45, p + dir * 10 + Vector3.new(0, 3, 0)), Life = 0.8 })
+						VFX.Tween(streak, 0.6, { Transparency = 1, Size = Vector3.new(0.05, 0.05, 16) })
+					end
+					VFX.Burst(p + Vector3.new(0, 1, 0), { Texture = VFX.Textures.Smoke, Color = Color3.fromRGB(190, 180, 160), Count = 4, StartSize = 4, Lifetime = 0.9, Speed = NumberRange.new(3, 8), Spread = Vector2.new(60, 20), LightEmission = 0 })
+				end
+			end)
+		end
+		VFX.Shake(1.2, 0.5)
+		return
+	end
 	if kind == "Projectile" then
 		VFX.Projectile(shape.Origin + Vector3.new(0, 4, 0), shape.Origin + dir * shape.Length + Vector3.new(0, 2, 0), color, 2.4, 0.45, function()
 			VFX.Burst(shape.Origin + dir * shape.Length, { Color = color, Count = 18, Lifetime = 0.6 })
@@ -264,6 +330,57 @@ local function beams(data, color: Color3)
 	end)
 end
 
+-- Atem/Strahl aus Maul bzw. Drachenkopf
+local function breath(data, color: Color3)
+	local shape = data.Shapes[1]
+	local boss: Model? = data.Boss
+	local src = boss and data.Source and boss:FindFirstChild(data.Source, true) :: BasePart?
+	local dir = Vector3.new(shape.Direction.X, 0, shape.Direction.Z).Unit
+	local dur = data.Duration or 2
+	local accent = data.Accent or Color3.new(1, 1, 1)
+	local dragon = data.Fx == "Dragon"
+	local core = VFX.Part({ Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon, Color = color:Lerp(Color3.new(1, 1, 1), 0.45), Size = Vector3.new(shape.Range, 2.2, 2.2), Life = dur + 0.7 })
+	local aura = VFX.Part({ Shape = Enum.PartType.Cylinder, Material = Enum.Material.ForceField, Color = dragon and accent or color, Size = Vector3.new(shape.Range, 6, 6), Transparency = 0.15, Life = dur + 0.7 })
+	VFX.Light(core, color, 40, 5)
+	local t0 = os.clock()
+	local nextPuff = 0
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		local el = os.clock() - t0
+		local from = (src and src.Parent and src.Position) or (shape.Origin + Vector3.new(0, 8, 0))
+		local to = shape.Origin + dir * shape.Range + Vector3.new(0, dragon and 4 or 1.5, 0)
+		if el > dur then
+			conn:Disconnect()
+			VFX.Tween(core, 0.35, { Transparency = 1, Size = Vector3.new(shape.Range, 0.2, 0.2) })
+			VFX.Tween(aura, 0.35, { Transparency = 1 })
+			return
+		end
+		local len = (to - from).Magnitude
+		local cf = CFrame.lookAt((from + to) / 2, to) * CFrame.Angles(0, math.rad(90), 0)
+		local pulse = 1 + math.sin(el * 30) * 0.12
+		local width = dragon and 2.4 or (1.6 + el / dur * 2)
+		core.CFrame = cf
+		core.Size = Vector3.new(len, width * pulse, width * pulse)
+		aura.CFrame = cf
+		aura.Size = Vector3.new(len, width * 2.6, width * 2.6)
+		if el >= nextPuff then
+			nextPuff = el + 0.07
+			local k = math.random()
+			local p = from:Lerp(to, k)
+			if dragon then
+				VFX.Burst(p, { Color = accent, Count = 4, StartSize = 1.2, Lifetime = 0.9, Speed = NumberRange.new(4, 9), Acceleration = Vector3.new(0, 4, 0) })
+				VFX.Burst(to, { Texture = VFX.Textures.Spark, Color = color, Count = 6, StartSize = 1.4, Lifetime = 0.5, Speed = NumberRange.new(10, 24) })
+			else
+				local spread = math.tan(math.rad(shape.Angle / 2)) * (p - from).Magnitude
+				VFX.Burst(p + Vector3.new((math.random() - 0.5) * spread, 0, (math.random() - 0.5) * spread), { Texture = VFX.Textures.Fire, Color = k < 0.5 and accent or color, Count = 6, StartSize = 3 + spread * 0.4, Lifetime = 0.7, Speed = NumberRange.new(4, 10), Spread = Vector2.new(40, 40), Acceleration = Vector3.new(0, 6, 0) })
+				VFX.Burst(to, { Texture = VFX.Textures.Smoke, Color = Color3.fromRGB(70, 64, 66), Count = 2, StartSize = 6, Lifetime = 1.4, Speed = NumberRange.new(2, 6), LightEmission = 0, Acceleration = Vector3.new(0, 5, 0) })
+			end
+		end
+	end)
+	VFX.Shake(dragon and 1.4 or 1.1, dur)
+	VFX.Burst(shape.Origin + dir * shape.Range + Vector3.new(0, 1, 0), { Texture = dragon and VFX.Textures.Sparkle or VFX.Textures.Fire, Color = color, Count = 40, StartSize = 4, Lifetime = 1.2, Speed = NumberRange.new(8, 20) })
+end
+
 local function onTelegraph(data)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -303,15 +420,17 @@ local function onTelegraph(data)
 			if shape.Kind == "Circle" and data.Kind ~= "Beams" then
 				Impact.Circle(data.Kind, shape, color, data)
 			elseif shape.Kind == "Ring" then
-				Impact.Ring(shape, color)
+				Impact.Ring(shape, color, data)
+			elseif shape.Kind == "Cone" and data.Kind == "Breath" then
+				breath(data, color)
 			elseif shape.Kind == "Cone" then
 				for h = 1, (data.Hits or 1) do
 					task.delay((h - 1) * (data.HitGap or 0.4), function()
-						Impact.Cone(shape, color)
+						Impact.Cone(shape, color, data)
 					end)
 				end
 			elseif shape.Kind == "Line" then
-				Impact.Line(data.Kind, shape, color)
+				Impact.Line(data.Kind, shape, color, data)
 			end
 		end)
 	end
@@ -366,6 +485,7 @@ local function withCutscene(duration: number, fn: (camera: Camera, finish: () ->
 		return
 	end
 	cutsceneActive = true
+	player:SetAttribute("OW_Kino", true) -- Spiel-HUD während der Boss-Szene ausblenden
 	local cam = workspace.CurrentCamera
 	local ctl = controls()
 	if ctl then
@@ -385,6 +505,7 @@ local function withCutscene(duration: number, fn: (camera: Camera, finish: () ->
 		end
 		letterbox(false)
 		cutsceneActive = false
+		player:SetAttribute("OW_Kino", false)
 	end
 	-- Überspringen-Button
 	local overlay = letterbox(true)
@@ -585,7 +706,7 @@ local function rewardBanner(data)
 	local config = Bosses.ById[data.BossId]
 	task.wait(cutsceneActive and 3 or 0.5)
 	local gui = ClientState.Gui()
-	local holder, body = UI.Panel({ Size = UDim2.fromOffset(460, 230), Position = UDim2.fromScale(0.5, 0.42), Top = Color3.fromRGB(60, 52, 30), Bottom = Color3.fromRGB(30, 26, 16), StrokeColor = UI.Colors.Gold, ZIndex = 40, Parent = gui })
+	local holder, body = UI.Panel({ Size = UDim2.fromOffset(460, (data.Splitter or 0) > 0 and 278 or 230), Position = UDim2.fromScale(0.5, 0.42), Top = Color3.fromRGB(60, 52, 30), Bottom = Color3.fromRGB(30, 26, 16), StrokeColor = UI.Colors.Gold, ZIndex = 40, Parent = gui })
 	UI.Label({ Text = "BOSS BESIEGT", Size = UDim2.new(1, 0, 0, 44), Position = UDim2.fromOffset(0, 12), Color = UI.Colors.Gold, ZIndex = 41, Parent = body, MaxTextSize = 38 })
 	UI.Label({ Text = config and config.Name or "", Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 56), ZIndex = 41, Parent = body, MaxTextSize = 24, Color = config and config.Color or UI.Colors.Text })
 	local rows = {
@@ -594,6 +715,9 @@ local function rewardBanner(data)
 		{ "Star", Color3.fromRGB(140, 220, 255), "+" .. UI.FormatNumber(data.XP) .. " XP" },
 		{ "Rank", Color3.fromRGB(200, 150, 255), "+" .. data.RankPoints .. " Rangpunkte" },
 	}
+	if (data.Splitter or 0) > 0 then
+		table.insert(rows, { "Star", Color3.fromRGB(255, 184, 40), "+" .. data.Splitter .. " Sonnensplitter!" })
+	end
 	for i, r in ipairs(rows) do
 		local col = (i - 1) % 2
 		local row = (i - 1) // 2

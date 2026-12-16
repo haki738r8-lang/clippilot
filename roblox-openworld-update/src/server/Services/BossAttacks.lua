@@ -87,7 +87,16 @@ function BossAttacks.Hit(ctx, target, damage: number, attack, extra: { [string]:
 		return
 	end
 	local scaled = damage * (ctx.DamageMultiplier or 1)
-	hum:TakeDamage(scaled)
+	local hostHit = (_G :: any).RiftSpielerTreffer
+	if type(hostHit) == "function" then
+		-- Hauptspiel: Ausweichen/Schild/Admin-Schutz eures Kampfsystems respektieren
+		local ok = pcall(hostHit, target.Player, hum, scaled)
+		if not ok then
+			hum:TakeDamage(scaled)
+		end
+	else
+		hum:TakeDamage(scaled)
+	end
 	ctx.OnPlayerHit(target.Player, scaled)
 	local e = extra or {}
 	if attack.Knockback and attack.Knockback > 0 then
@@ -142,6 +151,8 @@ local function fire(ctx, attack, payload)
 	payload.Kind = attack.Kind
 	payload.Color = attack.Color
 	payload.Telegraph = attack.Telegraph
+	payload.Fx = attack.Fx
+	payload.Accent = attack.Accent
 	payload.ImpactAt = payload.ImpactAt or (now() + attack.Telegraph)
 	payload.Boss = ctx.Model
 	Net.Event("BossTelegraph"):FireAllClients(payload)
@@ -201,6 +212,34 @@ function Kinds.Cone(ctx, a)
 		if h < hits then
 			task.wait(a.HitGap or 0.4)
 		end
+	end
+end
+
+-- Atem/Strahl aus einem benannten Teil des Bosses (Maul, Drachenkopf):
+-- Kegel vor dem Boss, Schaden in Ticks über die Dauer
+function Kinds.Breath(ctx, a)
+	local targets = ctx.Targets()
+	if targets[1] then
+		faceTarget(ctx, targets[1].Root.Position)
+	end
+	task.wait(0.15)
+	local origin = ctx.GroundAt(ctx.Root.Position)
+	local dir = flat(ctx.Root.CFrame.LookVector).Unit
+	fire(ctx, a, {
+		Shapes = { { Kind = "Cone", Origin = origin, Direction = dir, Angle = a.Angle, Range = a.Range } },
+		Duration = a.Duration, Source = a.Source, Burn = a.Burn,
+	})
+	task.wait(a.Telegraph)
+	local t0 = os.clock()
+	local hitAt = {}
+	while os.clock() - t0 < a.Duration and ctx.Alive() do
+		for _, t in ipairs(ctx.Targets()) do
+			if inCone(t.Root.Position, origin, dir, a.Angle, a.Range) and (hitAt[t.Player] or 0) <= os.clock() then
+				hitAt[t.Player] = os.clock() + (a.TickRate or 0.25)
+				BossAttacks.Hit(ctx, t, a.TickDamage, a, { From = origin })
+			end
+		end
+		task.wait(0.05)
 	end
 end
 

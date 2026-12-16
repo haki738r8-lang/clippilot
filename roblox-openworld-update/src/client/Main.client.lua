@@ -18,6 +18,8 @@ local order = hostMode and {
 	"ClientState",
 	"MapController",
 	"PvPRequestController",
+	"BossController",
+	"RigAnimationController",
 } or {
 	"ClientState",
 	"UiCleanupController",

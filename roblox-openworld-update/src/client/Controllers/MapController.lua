@@ -223,9 +223,6 @@ end
 
 local bossMarkers = {}
 local function drawBosses()
-	if ReplicatedStorage:FindFirstChild("WeltDaten") then
-		return -- im Hauptspiel: alte Update-Bosse/Golems entfernt
-	end
 	local statusFolder = ReplicatedStorage:FindFirstChild("BossStatus")
 	for _, config in ipairs(Bosses.List) do
 		local function status()

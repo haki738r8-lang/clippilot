@@ -1,5 +1,5 @@
 --[[
-	BossService.lua – Spawnt die sechs Biom-Bosse an ihren FESTEN Plätzen,
+	BossService.lua – Spawnt die Biom-Bosse an ihren FESTEN Plätzen,
 	steuert KI, Phasen, Cutscene-Trigger, Beute und Respawn.
 
 	Schaden an Bossen:
@@ -139,7 +139,25 @@ local function grantRewards(state)
 			table.insert(eligible, t.Player)
 		end
 	end
+	local bridge = (_G :: any).OpenWorldWaehrung
+	local hostGeben = type(bridge) == "table" and type(bridge.Geben) == "function" and bridge.Geben or nil
 	for _, player in ipairs(eligible) do
+		if hostGeben then
+			-- Hauptspiel: Münzen, Kristalle, XP und Rangpunkte direkt in euer Profil (inkl. Level-Up/Rang-Popups)
+			local rp = math.floor(Ranks.PointSources.BossKill * (config.RankMultiplier or 1))
+			local gift = { c = config.Rewards.Coins, g = config.Rewards.Gems or 0, xp = config.Rewards.XP, rp = rp }
+			local splitter = 0
+			if math.random() < (config.Rewards.SplitterChance or 0) then
+				splitter = 1
+				gift.s = 1
+			end
+			pcall(hostGeben, player, gift)
+			Net.Event("BossReward"):FireClient(player, {
+				BossId = config.Id, Coins = gift.c, Gems = gift.g, XP = gift.xp, RankPoints = rp, Splitter = splitter,
+				Damage = math.floor(state.Contrib[player] or 0), Share = total > 0 and (state.Contrib[player] or 0) / total or 0,
+			})
+			continue
+		end
 		local profile = PlayerData.Get(player)
 		if profile then
 			local coins = Economy.AddCurrency(player, "Coins", config.Rewards.Coins, true)
@@ -505,6 +523,41 @@ function BossService.HitInRadius(player: Player, pos: Vector3, radius: number, d
 		end
 	end
 	return hits, list
+end
+
+-- Anteil der max. Lebenspunkte abziehen (Himmelswaffe-Ulti)
+function BossService.HitFraction(player: Player, pos: Vector3, radius: number, frac: number)
+	local hits, list = 0, {}
+	for _, state in pairs(active) do
+		if not state.Dead and state.Model.Parent and state.Root.Parent then
+			local size = state.Model:GetExtentsSize()
+			local bodyRadius = math.max(size.X, size.Z) * 0.5
+			if (flat(state.Root.Position) - flat(pos)).Magnitude <= radius + bodyRadius then
+				local amount = math.floor(state.Config.MaxHealth * frac)
+				local before = state.Humanoid.Health
+				BossService.DamageBoss(player, state.Model, amount)
+				if state.Humanoid.Health < before then
+					hits += 1
+					table.insert(list, { Model = state.Model, Position = state.Root.Position, Damage = math.floor(before - state.Humanoid.Health), Crit = true })
+				end
+			end
+		end
+	end
+	return hits, list
+end
+
+-- Nächster lebender Boss in Reichweite (Auto-Zielen des Hauptspiels)
+function BossService.NearestTarget(pos: Vector3, extra: number?): Vector3?
+	local best, bestDist = nil, math.huge
+	for _, state in pairs(active) do
+		if not state.Dead and state.Model.Parent and state.Root.Parent then
+			local d = (flat(state.Root.Position) - flat(pos)).Magnitude
+			if d <= state.Config.ArenaRadius + (extra or 40) and d < bestDist then
+				best, bestDist = state.Root.Position, d
+			end
+		end
+	end
+	return best
 end
 
 function BossService.GetHome(bossId: string): CFrame?

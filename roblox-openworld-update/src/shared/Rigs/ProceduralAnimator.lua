@@ -5,7 +5,7 @@
 	keine Netzwerklast, flüssig mit Bildrate. Der Server steuert nur über
 	Attribute am Modell:
 	  AnimState : "Idle" | "Walk" | "Attack" | "Dead" | "Intro"
-	  AnimPose  : Name der Angriffspose (Slam, Swipe, Roar, Cast, Charge, Leap)
+	  AnimPose  : Name der Angriffspose (Slam, Swipe, Punch, Breath, Roar, Cast, Charge, Leap)
 	  AnimT0    : Serverzeit (workspace:GetServerTimeNow()) des Posenstarts
 	  AnimDur   : Gesamtdauer der Pose in Sekunden
 	  AnimWindup: Anteil (0..1) der Ausholbewegung
@@ -214,6 +214,19 @@ function ProceduralAnimator:_biped(p, t, w, state, pose, wind, strike, alpha, gi
 			waist = A(-0.55 * (wind + strike), 0, 0)
 			lSh, rSh = A(-0.8 * wind, 0, -0.3), A(-0.8 * wind, 0, 0.3)
 			neck = A(-0.3 * wind, 0, 0)
+		elseif pose == "Punch" then
+			-- rechte Faust holt aus und stößt nach vorn, Oberkörper dreht mit
+			rSh = A(0.4 * wind + 1.7 * strike, 0, 0.5 * wind)
+			rEl = A(1.4 * wind - 1.2 * strike, 0, 0)
+			lSh = A(-0.5 * strike, 0, -0.3)
+			waist = A(-0.12 * strike, 0.6 * wind - 0.7 * strike, 0)
+		elseif pose == "Breath" then
+			-- Luft holen (zurücklehnen), dann nach vorn speien
+			waist = A(0.32 * wind - 0.22 * strike, 0.18 * (wind + strike), 0)
+			neck = A(0.4 * wind - 0.3 * strike, 0, 0)
+			lSh = A(0.4 * wind, 0, -0.9 * (wind + strike))
+			rSh = A(0.4 * wind, 0, 0.9 * (wind + strike))
+			lEl, rEl = A(0.8, 0, 0), A(0.8, 0, 0)
 		elseif pose == "Leap" then
 			waist = CFrame.new(0, -1.8 * wind + 1 * strike, 0) * A(-0.3 * wind, 0, 0)
 			lKnee, rKnee = A(-1.2 * wind, 0, 0), A(-1.2 * wind, 0, 0)
@@ -354,6 +367,11 @@ function ProceduralAnimator:_floating(p, t, w, state, pose, wind, strike, alpha)
 		elseif pose == "Charge" then
 			waist = CFrame.new(0, bob, 0) * A(-0.6 * (wind + strike), 0, 0)
 			lSh, rSh = A(-1 * wind, 0, -0.5), A(-1 * wind, 0, 0.5)
+		elseif pose == "Punch" or pose == "Swipe" then
+			rSh = A(0.4 * wind + 1.7 * strike, 0, 0.5 * wind)
+			rEl = A(1.3 * wind - 1.1 * strike, 0, 0)
+			lSh = A(1.2 * strike * 0.5, 0, -0.3)
+			waist = CFrame.new(0, bob, 0) * A(-0.15 * strike, 0.6 * wind - 0.8 * strike, 0)
 		end
 	end
 	self:_set("Waist", waist, alpha)

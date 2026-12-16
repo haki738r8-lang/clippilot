@@ -59,7 +59,8 @@ end
 if IS_HOST then
 	-- RunenRift: Fixes sind direkt im Haupt-Script eingebaut, keine Heuristik-Bereinigung
 	-- (würde sonst eure Hub-Deko anfassen). Lobby-Portale bleiben eure eigenen.
-	-- Bosse/Golems des Updates sind im Hauptspiel entfernt (werden neu gebaut) – nur Schlucht & Himmelsinseln
+	-- Neue Biom-Bosse (Duneshard Warden, Quetzalstone Warden, Pyroclad Crusher) + Schlucht & Himmelsinseln.
+	-- Die alten Update-Golems bleiben entfernt.
 	local G: any = _G
 	G.OpenWorldPvPAnfrage = function(from: Player, to: Player)
 		PvPRequestService.Send(from, to)
@@ -67,7 +68,13 @@ if IS_HOST then
 	task.spawn(function()
 		HostBridge.WaitForWorld()
 		step("Schlucht & Himmelsinseln", require(Services.WorldBuilder).BuildCanyonAndIslands)
-		print("[OpenWorldUpdate] Offene Welt bereit: Schlucht und Himmelsinseln aktiv.")
+		step("BossService", BossService.Init)
+		protectSpawnFolders()
+		step("Boss-Kampf-Brücke", function()
+			HostBridge.InstallCombatHook(BossService)
+		end)
+		step("Boss-Spawns", BossService.Start)
+		print("[OpenWorldUpdate] Offene Welt bereit: Bosse, Schlucht und Himmelsinseln aktiv.")
 		require(game:GetService("ReplicatedStorage").Shared.Util.BeamCleanup).Run()
 	end)
 else

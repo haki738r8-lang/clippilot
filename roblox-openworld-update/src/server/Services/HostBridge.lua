@@ -36,6 +36,20 @@ function HostBridge.InstallCombatHook(BossService)
 		end
 		return BossService.HitInRadius(player, pos, radius, damage)
 	end
+	-- Himmelswaffe-Ulti: Bosse im Radius verlieren einen Anteil ihrer max. Lebenspunkte
+	(_G :: any).OpenWorldBossAnteil = function(player: Player, pos: Vector3, radius: number, frac: number)
+		if typeof(pos) ~= "Vector3" or type(radius) ~= "number" or type(frac) ~= "number" then
+			return 0, {}
+		end
+		return BossService.HitFraction(player, pos, radius, math.clamp(frac, 0, 0.6))
+	end
+	-- Auto-Zielen (Bogen/Stab/Scharfschütze) auf die Biom-Bosse
+	(_G :: any).OpenWorldBossZiel = function(_player: Player, root: BasePart)
+		if typeof(root) ~= "Instance" or not root:IsA("BasePart") then
+			return nil
+		end
+		return BossService.NearestTarget(root.Position, 40)
+	end
 end
 
 return HostBridge
