@@ -34,7 +34,7 @@ Bosses.List = {
 		Rewards = { Coins = 4500, XP = 5000, Gems = 18, SplitterChance = 0.04 },
 		Animations = { Idle = "", Walk = "" },
 		Attacks = {
-			{ Id = "Sandgleiten", Name = "Sandwirbel-Gleiten", Kind = "Charge", Anim = "Charge", Telegraph = 0.9, Fx = "Sand",
+			{ Id = "Sandgleiten", Name = "Sandwirbel-Gleiten", Kind = "Charge", Anim = "Charge", Duration = 1.0, DashTime = 0.95, Telegraph = 0.9, Fx = "Sand",
 				Length = 50, Width = 10, Damage = 27, Knockback = 75, Cooldown = 7, Color = Color3.fromRGB(245, 215, 140), Accent = Color3.fromRGB(40, 225, 200) },
 			{ Id = "Duenenfaust", Name = "Dünenfaust", Kind = "Cone", Anim = "Punch", Telegraph = 0.75, Fx = "Gold",
 				Range = 19, Angle = 80, Damage = 29, Knockback = 60, Cooldown = 4.5, Hits = 2, HitGap = 0.4, Color = Color3.fromRGB(255, 205, 90), Accent = Color3.fromRGB(40, 225, 200) },
@@ -64,7 +64,7 @@ Bosses.List = {
 		Rewards = { Coins = 6500, XP = 7000, Gems = 25, SplitterChance = 0.06 },
 		Animations = { Idle = "", Walk = "" },
 		Attacks = {
-			{ Id = "Goldansturm", Name = "Goldwind-Ansturm", Kind = "Charge", Anim = "Charge", Telegraph = 1.0, Fx = "Gold",
+			{ Id = "Goldansturm", Name = "Goldwind-Ansturm", Kind = "Charge", Anim = "Charge", Duration = 1.0, DashTime = 0.95, Telegraph = 1.0, Fx = "Gold",
 				Length = 46, Width = 9, Damage = 31, Knockback = 85, Cooldown = 8, Color = Color3.fromRGB(255, 210, 90), Accent = Color3.fromRGB(40, 220, 200) },
 			{ Id = "Tempelhammer", Name = "Tempelhammer", Kind = "Slam", Anim = "Slam", Telegraph = 1.1, Fx = "Gold",
 				Radius = 12, Offset = 7, Damage = 36, Knockback = 90, Cooldown = 6.5, Color = Color3.fromRGB(255, 200, 70), Accent = Color3.fromRGB(40, 220, 200) },
@@ -94,7 +94,7 @@ Bosses.List = {
 		Rewards = { Coins = 9000, XP = 9500, Gems = 35, SplitterChance = 0.08 },
 		Animations = { Idle = "", Walk = "" },
 		Attacks = {
-			{ Id = "Feueransturm", Name = "Feuer-Ansturm", Kind = "Charge", Anim = "Charge", Telegraph = 1.0, Fx = "Fire",
+			{ Id = "Feueransturm", Name = "Feuer-Ansturm", Kind = "Charge", Anim = "Charge", Duration = 1.0, DashTime = 0.95, Telegraph = 1.0, Fx = "Fire",
 				Length = 43, Width = 10, Damage = 35, Knockback = 85, Cooldown = 8, Burn = true, Color = Color3.fromRGB(255, 120, 30), Accent = Color3.fromRGB(255, 210, 80) },
 			{ Id = "Vulkanhammer", Name = "Vulkanhammer", Kind = "Slam", Anim = "Slam", Telegraph = 1.1, Fx = "Fire",
 				Radius = 14, Offset = 8, Damage = 41, Knockback = 95, Cooldown = 6.5, Burn = true, Color = Color3.fromRGB(255, 90, 20), Accent = Color3.fromRGB(255, 200, 70) },

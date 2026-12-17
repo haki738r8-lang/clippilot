@@ -173,16 +173,18 @@ function VFX.Debris(position: Vector3, colors: { Color3 }, count: number, power:
 end
 
 -- Farb-Blitz + Kontrast (ColorCorrection, lokal)
+-- Kurzer, NEUTRALER Helligkeits-Impuls (keine Farbtönung mehr: der Bildschirm wird nie orange/dunkel eingefärbt).
+-- "color" bleibt als Parameter erhalten, wird aber nur ganz leicht beigemischt.
 function VFX.Flash(color: Color3, intensity: number?, duration: number?)
 	local cc = Instance.new("ColorCorrectionEffect")
 	cc.Name = "VFXFlash"
-	cc.TintColor = color
-	cc.Brightness = 0.25 * (intensity or 1)
-	cc.Contrast = 0.2 * (intensity or 1)
-	cc.Saturation = 0.2
+	cc.TintColor = Color3.new(1, 1, 1):Lerp(color, 0.08)
+	cc.Brightness = math.min(0.12, 0.07 * (intensity or 1))
+	cc.Contrast = 0
+	cc.Saturation = 0.05
 	cc.Parent = Lighting
-	tween(cc, duration or 0.5, { TintColor = Color3.new(1, 1, 1), Brightness = 0, Contrast = 0, Saturation = 0 })
-	Debris:AddItem(cc, (duration or 0.5) + 0.1)
+	tween(cc, math.min(duration or 0.35, 0.45), { TintColor = Color3.new(1, 1, 1), Brightness = 0, Saturation = 0 })
+	Debris:AddItem(cc, math.min(duration or 0.35, 0.45) + 0.1)
 end
 
 -- Kamerawackeln (überlagert sich, zerfällt exponentiell)

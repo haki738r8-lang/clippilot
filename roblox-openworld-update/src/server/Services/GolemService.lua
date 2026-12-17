@@ -137,6 +137,7 @@ local function spawnGolem(config)
 	humanoid.WalkSpeed = config.WalkSpeed
 	humanoid.MaxHealth = math.huge
 	humanoid.Health = math.huge
+	pcall(function() model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic end)
 	model.Parent = folder
 	root:SetNetworkOwner(nil)
 	CollectionService:AddTag(model, "SpawnGolem")

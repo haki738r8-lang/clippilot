@@ -20,6 +20,7 @@ local order = hostMode and {
 	"PvPRequestController",
 	"BossController",
 	"RigAnimationController",
+	"WorldDetailController",
 	"QRController",
 } or {
 	"ClientState",
@@ -33,6 +34,7 @@ local order = hostMode and {
 	"BossController",
 	"GolemController",
 	"RigAnimationController",
+	"WorldDetailController",
 }
 
 for _, name in ipairs(order) do

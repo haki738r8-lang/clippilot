@@ -353,7 +353,8 @@ function Kinds.Charge(ctx, a)
 	end
 	fire(ctx, a, { Shapes = { { Kind = "Line", Origin = origin, Direction = dir, Length = length, Width = a.Width } } })
 	task.wait(a.Telegraph)
-	local dashTime = 0.55
+	-- lang genug, dass man die Laufbewegung sieht (vorher 0.55 s = wie ein geworfener Stein)
+	local dashTime = a.DashTime or 0.95
 	ctx.DashTo(origin + dir * length, dashTime)
 	local hit = {}
 	local t0 = os.clock()

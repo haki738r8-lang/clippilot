@@ -194,6 +194,8 @@ local function spawnBoss(config)
 	humanoid.WalkSpeed = config.WalkSpeed
 	humanoid.NameDisplayDistance = 0
 	setAnim(model, "Idle")
+	-- Streaming: ganzes Modell auf einmal laden, sonst fehlen dem Client Gelenke -> Boss bleibt starr
+	pcall(function() model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic end)
 	model.Parent = bossFolder
 	root:SetNetworkOwner(nil)
 	CollectionService:AddTag(model, "OpenWorldBoss")
@@ -406,8 +408,13 @@ function BossService.RunAI(state)
 				Net.Event("BossCutscene"):FireClient(t.Player, { Kind = "Intro", BossId = config.Id, Boss = model })
 				if not state.Engaged then
 					state.Engaged = true
-					setAnim(model, "Intro", "Roar", 3.2, 0.4)
-					nextAttack = os.clock() + 4
+					-- Brüllen genau dann, wenn die Intro-Kamera nah am Gesicht ist (ab ~2 s)
+					task.delay(1.6, function()
+						if model.Parent and not state.Dead then
+							setAnim(model, "Intro", "Roar", 3.2, 0.4)
+						end
+					end)
+					nextAttack = os.clock() + 6
 				end
 			end
 		end
@@ -447,7 +454,8 @@ function BossService.RunAI(state)
 				local attack, cdMult = chooseAttack(state)
 				if attack then
 					humanoid:MoveTo(root.Position)
-					setAnim(model, "Attack", attack.Anim, attack.Telegraph + 0.5, math.clamp(attack.Telegraph / (attack.Telegraph + 0.5), 0.3, 0.8))
+					local animDur = attack.Telegraph + math.max(0.5, math.min(attack.Duration or 0.5, 3))
+					setAnim(model, "Attack", attack.Anim, animDur, math.clamp(attack.Telegraph / animDur, 0.25, 0.8))
 					BossAttacks.Execute(ctx, attack)
 					state.Cooldowns[attack.Id] = os.clock() + attack.Cooldown * cdMult
 					setAnim(model, "Idle")

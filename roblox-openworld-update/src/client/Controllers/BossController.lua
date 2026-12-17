@@ -526,69 +526,110 @@ local function tweenCam(cam: Camera, cf: CFrame, time: number, style: Enum.Easin
 	return t
 end
 
+-- Weiche Kamerafahrt über Stützpunkte {t, pos, ziel}; Wackeln nur als kleiner Versatz (keine Bildschirm-Tönung)
+local function cameraPath(cam: Camera, keys: { any }, shakeAt: { number }?)
+	local t0 = os.clock()
+	local total = keys[#keys][1]
+	local done = false
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		if not cutsceneActive then
+			conn:Disconnect()
+			done = true
+			return
+		end
+		local t = os.clock() - t0
+		if t >= total then
+			t = total
+		end
+		local k = 1
+		while k < #keys and keys[k + 1][1] < t do
+			k += 1
+		end
+		local a, b = keys[k], keys[math.min(k + 1, #keys)]
+		local u = b[1] > a[1] and math.clamp((t - a[1]) / (b[1] - a[1]), 0, 1) or 1
+		u = u * u * (3 - 2 * u)
+		local pos = a[2]:Lerp(b[2], u)
+		local aim = a[3]:Lerp(b[3], u)
+		local cf = CFrame.lookAt(pos, aim)
+		if shakeAt and t >= shakeAt[1] and t <= shakeAt[2] then
+			local f = 1 - (t - shakeAt[1]) / (shakeAt[2] - shakeAt[1])
+			local n = os.clock() * 32
+			cf *= CFrame.Angles(math.noise(n, 1) * 0.025 * f, math.noise(2, n) * 0.025 * f, math.noise(n, n) * 0.015 * f)
+		end
+		cam.CFrame = cf
+		if t >= total then
+			conn:Disconnect()
+			done = true
+		end
+	end)
+	return function()
+		return done
+	end
+end
+
 local function playIntro(data)
 	local config = Bosses.ById[data.BossId]
 	local boss: Model? = data.Boss
 	if not config or not boss or not boss.Parent then
 		return
 	end
-	withCutscene(5.6, function(cam, finish)
+	withCutscene(6.6, function(cam, finish)
 		local cf, size = boss:GetBoundingBox()
 		local center = cf.Position
 		local feet = center - Vector3.new(0, size.Y / 2, 0)
 		local look = boss.PrimaryPart and boss.PrimaryPart.CFrame.LookVector or Vector3.new(0, 0, -1)
-		local dist = math.max(size.X, size.Z) * 1.6 + 14
-		-- Shot 1: tiefe Kamera, Fahrt nach vorn
-		cam.CFrame = CFrame.lookAt(feet + look * dist * 1.4 + Vector3.new(-dist * 0.5, 4, 0), center)
-		tweenCam(cam, CFrame.lookAt(feet + look * dist + Vector3.new(-dist * 0.25, 6, 0), center + Vector3.new(0, size.Y * 0.1, 0)), 1.6)
-		-- Bodenrisse in Bossfarbe
+		look = Vector3.new(look.X, 0, look.Z).Unit
+		local dist = math.max(size.X, size.Z, size.Y) * 1.25 + 10
+		local head = center + Vector3.new(0, size.Y * 0.3, 0)
+		local function around(deg: number, r: number, h: number)
+			local d = CFrame.Angles(0, math.rad(deg), 0) * look
+			return feet + d * r + Vector3.new(0, h, 0)
+		end
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local back = hrp and (hrp.Position - (center - hrp.Position).Unit * 16 + Vector3.new(0, 8, 0)) or around(0, dist * 2, 12)
+		local keys = {
+			{ 0.0, around(-55, dist * 2.3, size.Y * 0.35), center }, -- weite Fahrt um die Arena
+			{ 1.9, around(-18, dist * 1.35, size.Y * 0.18), center + Vector3.new(0, size.Y * 0.1, 0) },
+			{ 2.3, around(-6, dist * 0.78, size.Y * 0.2), head }, -- Nahaufnahme von unten aufs Gesicht
+			{ 4.4, around(4, dist * 0.6, size.Y * 0.26), head },
+			{ 5.8, back, center }, -- zurück hinter den Spieler
+		}
+		local isDone = cameraPath(cam, keys, { 2.9, 4.3 })
+		-- Boden bricht auf, Staub steigt auf
 		for i = 1, 10 do
 			local a = i / 10 * math.pi * 2
 			local dir = Vector3.new(math.cos(a), 0, math.sin(a))
-			local crack = VFX.Part({ Color = config.Color, Size = Vector3.new(0.6, 0.2, 0.5), CFrame = CFrame.lookAt(feet + dir * 3 + Vector3.new(0, 0.3, 0), feet + dir * 10 + Vector3.new(0, 0.3, 0)), Life = 5 })
-			VFX.Tween(crack, 1.2, { Size = Vector3.new(0.6, 0.2, 22), CFrame = CFrame.lookAt(feet + dir * 14 + Vector3.new(0, 0.3, 0), feet + dir * 30 + Vector3.new(0, 0.3, 0)) })
-			task.delay(4, function()
+			local crack = VFX.Part({ Color = config.Color, Material = Enum.Material.Neon, Size = Vector3.new(0.6, 0.2, 0.5), CFrame = CFrame.lookAt(feet + dir * 3 + Vector3.new(0, 0.3, 0), feet + dir * 10 + Vector3.new(0, 0.3, 0)), Life = 6 })
+			VFX.Tween(crack, 1.6, { Size = Vector3.new(0.6, 0.2, 22), CFrame = CFrame.lookAt(feet + dir * 14 + Vector3.new(0, 0.3, 0), feet + dir * 30 + Vector3.new(0, 0.3, 0)) })
+			task.delay(5, function()
 				VFX.Tween(crack, 1, { Transparency = 1 })
 			end)
 		end
-		VFX.Burst(feet + Vector3.new(0, 1, 0), { Texture = VFX.Textures.Smoke, Color = Color3.fromRGB(200, 190, 170), Count = 40, StartSize = 7, Lifetime = 2, Speed = NumberRange.new(8, 18), Spread = Vector2.new(90, 10), LightEmission = 0 })
-		task.wait(1.6)
+		VFX.Burst(feet + Vector3.new(0, 1, 0), { Texture = VFX.Textures.Smoke, Color = Color3.fromRGB(200, 190, 170), Count = 40, StartSize = 7, Lifetime = 2.4, Speed = NumberRange.new(6, 14), Spread = Vector2.new(90, 10), LightEmission = 0 })
+		task.wait(2.9)
 		if not cutsceneActive then
 			return
 		end
-		-- Shot 2: Nahaufnahme Kopf + Brüllen
-		local head = center + Vector3.new(0, size.Y * 0.32, 0)
-		cam.CFrame = CFrame.lookAt(head + look * (dist * 0.55) + Vector3.new(0, -2, 0), head)
-		tweenCam(cam, CFrame.lookAt(head + look * (dist * 0.42) + Vector3.new(0, -3, 0), head), 2)
-		task.wait(0.35)
+		-- Brüllen: Schockwellen, Lichtsäule, Funken (kein farbiger Bildschirm)
 		for k = 0, 2 do
-			task.delay(k * 0.22, function()
-				VFX.Shockwave(feet, config.Color, 30 + k * 18, 0.7, 1)
+			task.delay(k * 0.25, function()
+				VFX.Shockwave(feet, config.Color, 30 + k * 18, 0.8, 1)
 			end)
 		end
 		VFX.Pillar(feet + look * -6, config.Color, 70, 10, 1.6)
-		VFX.Flash(config.Color, 1.2, 0.8)
-		VFX.Shake(3.2, 1.2)
 		VFX.Burst(head, { Color = config.Color, Count = 80, Speed = NumberRange.new(20, 45), StartSize = 2, Lifetime = 1.4 })
 		local overlay = ClientState.OverlayGui("OpenWorldCutscene", 60)
 		local card = titleCard(overlay, config)
-		task.wait(2)
-		if not cutsceneActive then
-			card:Destroy()
-			return
-		end
-		-- Shot 3: zurück hinter den Spieler
-		local char = player.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if hrp then
-			local back = hrp.Position - (center - hrp.Position).Unit * 14 + Vector3.new(0, 7, 0)
-			tweenCam(cam, CFrame.lookAt(back, center), 1.2)
-		end
-		task.wait(1.3)
+		task.wait(2.6)
 		UI.Tween(card, 0.4, { Position = UDim2.new(-0.6, 0, 0.62, 0) })
 		task.delay(0.5, function()
 			card:Destroy()
 		end)
+		while cutsceneActive and not isDone() do
+			task.wait(0.05)
+		end
 		finish()
 	end)
 end

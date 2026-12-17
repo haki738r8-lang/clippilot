@@ -40,6 +40,17 @@ local function attackCurve(u: number, windup: number): (number, number)
 	return 0, 1 - smooth(k)
 end
 
+-- Charakter je Boss: Gang, Gewicht, Armschwung, Haltung
+local PERSONA = {
+	-- Magma-Elementar: schwerer Gorilla-Stampfer, gebückt, lange Arme pendeln weit, Körper sackt bei jedem Schritt
+	PyrocladCrusher = { amp = 0.58, arm = 0.75, drop = 0.85, sway = 0.42, hunch = 0.2, knee = 1.15, twist = 0.16, armOut = 0.18, freq = 0.85 },
+	-- Azteken-Golem: aufrechter Krieger, kontrollierter Schritt, Schultern bleiben ruhig, Kopf fixiert das Ziel
+	QuetzalstoneWarden = { amp = 0.66, arm = 0.5, drop = 0.4, sway = 0.2, hunch = 0.04, knee = 1.0, twist = 0.1, armOut = 0.12, freq = 1.0 },
+}
+local DEFAULT_PERSONA = { amp = 0.6, arm = 0.6, drop = 0.5, sway = 0.25, hunch = 0.1, knee = 1.0, twist = 0.12, armOut = 0.1, freq = 1.0 }
+
+local HOLD_POSES = { Breath = true, Roar = true, Cast = true }
+
 function ProceduralAnimator.new(model: Model, style: string, animations: { [string]: string }?)
 	local self = setmetatable({}, ProceduralAnimator)
 	self.Model = model
@@ -51,9 +62,19 @@ function ProceduralAnimator.new(model: Model, style: string, animations: { [stri
 			self.Motors[d.Name] = d
 		end
 	end
+	-- Streaming: Gelenke, die später ankommen, sofort übernehmen (sonst bewegt sich der Boss nie)
+	self.Conn = model.DescendantAdded:Connect(function(d)
+		if d:IsA("Motor6D") then
+			self.Motors[d.Name] = d
+			self.Current[d.Name] = nil
+		elseif d.Name == "HumanoidRootPart" and d:IsA("BasePart") then
+			self.Root = d
+		end
+	end)
 	self.Phase = 0
 	self.Blend = 0
 	self.Seed = (#model.Name * 13.37) % 7
+	self.Persona = model:GetAttribute("BossId") or model:GetAttribute("Personality") or model.Name
 	self.Tracks = {}
 	self.ActiveTrack = nil
 	self.Current = {}
@@ -78,9 +99,16 @@ function ProceduralAnimator.new(model: Model, style: string, animations: { [stri
 	return self
 end
 
+function ProceduralAnimator:Destroy()
+	if self.Conn then
+		self.Conn:Disconnect()
+		self.Conn = nil
+	end
+end
+
 function ProceduralAnimator:_set(name: string, cf: CFrame, alpha: number)
 	local motor = self.Motors[name]
-	if not motor then
+	if not motor or not motor.Parent then
 		return
 	end
 	local prev = self.Current[name] or ID
@@ -113,7 +141,11 @@ function ProceduralAnimator:Step(dt: number, now: number)
 	local model = self.Model
 	local root = self.Root
 	if not root or not root.Parent then
-		return
+		root = model:FindFirstChild("HumanoidRootPart")
+		self.Root = root
+		if not root then
+			return
+		end
 	end
 	local state = model:GetAttribute("AnimState") or "Idle"
 	local pose = model:GetAttribute("AnimPose") or ""
@@ -132,14 +164,27 @@ function ProceduralAnimator:Step(dt: number, now: number)
 	local w = self.Blend
 
 	local freq = ({ Giant = 0.32, Biped = 0.5, Quadruped = 0.55, Turtle = 0.9, Gorilla = 0.6, Spider = 0.8, Floating = 0.4 })[self.Style] or 0.5
-	self.Phase += dt * (2 + speed * freq)
+	local pf = (PERSONA[self.Persona or ""] or DEFAULT_PERSONA).freq
+	self.Phase += dt * (2 + speed * freq) * pf
 	local p = self.Phase
 	local t = now + self.Seed
 
 	local attackU, wind, strike = -1, 0, 0
 	if state == "Attack" or state == "Intro" then
 		attackU = clamp((now - t0) / max(0.05, dur), 0, 1)
-		wind, strike = attackCurve(attackU, windup)
+		if HOLD_POSES[pose] then
+			-- Dauer-Attacken (Atem, Strahl, Brüllen): nach dem Ausholen halten, am Ende weich lösen
+			if attackU < windup then
+				wind, strike = smooth(attackU / windup), 0
+			elseif attackU < 0.88 then
+				local k = smooth((attackU - windup) / 0.08)
+				wind, strike = 1 - k, k
+			else
+				wind, strike = 0, 1 - smooth((attackU - 0.88) / 0.12)
+			end
+		else
+			wind, strike = attackCurve(attackU, windup)
+		end
 		if attackU >= 1 then
 			wind, strike = 0, 0
 		end
@@ -165,22 +210,28 @@ function ProceduralAnimator:Step(dt: number, now: number)
 end
 
 function ProceduralAnimator:_biped(p, t, w, state, pose, wind, strike, alpha, giant)
-	local amp = giant and 0.48 or 0.68
+	local P = PERSONA[self.Persona or ""] or DEFAULT_PERSONA
+	local id = self.Persona
+	local amp = P.amp * (giant and 0.8 or 1)
 	local s = sin(p)
 	local c = cos(p)
-	local breathe = sin(t * 1.6) * 0.045
-	-- schwerer Golem-Gang: Gewicht verlagert sich auf das Standbein, Körper sackt beim Auftreten ab
+	local breathe = sin(t * 1.6) * 0.05
+	-- Auftreten: Körper sackt ab, wenn ein Fuß aufsetzt (|cos| klein = Fuß unten)
 	local stomp = (1 - abs(c)) ^ 2
-	local look = sin(t * 0.37) * 0.18 * (1 - min(1, w))
+	local look = sin(t * 0.37) * 0.22 * (1 - min(1, w))
+	local ww = min(1, w)
 
-	local waist = CFrame.new(s * 0.25 * w, -stomp * 0.45 * w + abs(s) * 0.2 * w, 0)
-		* A(-0.1 * w + breathe, s * 0.12 * w, -s * 0.07 * w)
-	local neck = A(-breathe * 0.8 + 0.08 * w, -s * 0.08 * w + look, s * 0.04 * w)
-	local lHip, rHip = A(s * amp * w, 0, -0.04 * w), A(-s * amp * w, 0, 0.04 * w)
-	local lKnee, rKnee = A(-max(0, -c) * 1.0 * w - 0.05, 0, 0), A(-max(0, c) * 1.0 * w - 0.05, 0, 0)
-	local lSh = A(-s * 0.7 * w + breathe, 0, -0.1 - 0.06 * w)
-	local rSh = A(s * 0.7 * w + breathe, 0, 0.1 + 0.06 * w)
-	local lEl, rEl = A(0.3 + 0.35 * w + max(0, s) * 0.3 * w, 0, 0), A(0.3 + 0.35 * w + max(0, -s) * 0.3 * w, 0, 0)
+	local waist = CFrame.new(s * P.sway * ww, -stomp * P.drop * ww + abs(s) * 0.25 * ww, 0)
+		* A(-P.hunch - 0.08 * ww + breathe, s * P.twist * ww, -s * 0.08 * ww)
+	local neck = A(-breathe * 0.8 + (P.hunch * 0.6 + 0.06) * ww, -s * P.twist * 0.6 * ww + look, s * 0.05 * ww)
+	local lHip, rHip = A(s * amp * w, 0, -0.05 * ww), A(-s * amp * w, 0, 0.05 * ww)
+	local lKnee, rKnee = A(-max(0, -c) * P.knee * w - 0.06, 0, 0), A(-max(0, c) * P.knee * w - 0.06, 0, 0)
+	-- Arme schwingen gegengleich zu den Beinen, leicht abgespreizt; im Stand ruhiges Atmen
+	local lSh = A(-s * P.arm * w + breathe * 1.4, 0, -P.armOut - 0.06 * ww)
+	local rSh = A(s * P.arm * w + breathe * 1.4, 0, P.armOut + 0.06 * ww)
+	local lEl, rEl = A(0.25 + 0.3 * ww + max(0, s) * 0.35 * w, 0, 0), A(0.25 + 0.3 * ww + max(0, -s) * 0.35 * w, 0, 0)
+	local crest = CFrame.new(0, stomp * 0.25 * ww, 0) * A(s * 0.06 * ww, 0, -s * 0.08 * ww)
+	local jaw = A(max(0, sin(t * 0.9)) * 0.12, 0, 0)
 
 	if state == "Dead" then
 		waist = CFrame.new(0, -2.5, 0) * A(-1.1, 0.2, 0.15)
@@ -188,56 +239,100 @@ function ProceduralAnimator:_biped(p, t, w, state, pose, wind, strike, alpha, gi
 		lSh, rSh = A(0.4, 0, -0.5), A(0.6, 0, 0.6)
 		lHip, rHip = A(1.2, 0, -0.1), A(1.0, 0, 0.1)
 		lKnee, rKnee = A(-1.6, 0, 0), A(-1.4, 0, 0)
+		jaw = A(0.5, 0, 0)
 		alpha *= 0.25
 	elseif wind > 0 or strike > 0 then
-		if pose == "Slam" then
-			lSh = A(2.8 * wind + 1.0 * strike, 0, -0.2 * wind)
-			rSh = A(2.8 * wind + 1.0 * strike, 0, 0.2 * wind)
-			lEl, rEl = A(0.6 * wind, 0, 0), A(0.6 * wind, 0, 0)
-			waist = CFrame.new(0, 0.9 * wind * (1 - strike) - 1.6 * strike, 0) * A(0.32 * wind - 0.55 * strike, 0, 0)
-			neck = A(0.25 * wind - 0.25 * strike, 0, 0)
-			lKnee, rKnee = A(-0.3 * wind - 0.9 * strike, 0, 0), A(-0.3 * wind - 0.9 * strike, 0, 0)
-			lHip, rHip = A(0.2 * wind + 0.6 * strike, 0, -0.15 * strike), A(0.2 * wind + 0.6 * strike, 0, 0.15 * strike)
+		local k = wind + strike
+		if pose == "Slam" and id == "QuetzalstoneWarden" then
+			-- Tempelhammer: rechter Arm hoch über den Kopf, Oberkörper dreht ein, dann einarmiger Hammerschlag
+			rSh = A(2.9 * wind + 0.7 * strike, 0, 0.35 * wind - 0.1 * strike)
+			rEl = A(0.9 * wind - 0.1 * strike, 0, 0)
+			lSh = A(-0.6 * wind + 0.5 * strike, 0, -0.5 * wind)
+			waist = CFrame.new(0, 0.5 * wind - 1.3 * strike, 0) * A(0.25 * wind - 0.6 * strike, -0.45 * wind + 0.35 * strike, 0)
+			neck = A(0.2 * wind - 0.15 * strike, 0.3 * wind, 0)
+			lKnee, rKnee = A(-0.2 * wind - 0.8 * strike, 0, 0), A(-0.2 * wind - 0.8 * strike, 0, 0)
+			lHip, rHip = A(-0.4 * strike, 0, -0.1), A(0.9 * strike, 0, 0.1) -- Ausfallschritt
+		elseif pose == "Slam" then
+			-- Vulkanhammer: beide Fäuste verschränkt hoch über den Kopf, dann mit ganzem Gewicht in den Boden
+			lSh = A(2.9 * wind + 1.1 * strike, 0, 0.15 * wind)
+			rSh = A(2.9 * wind + 1.1 * strike, 0, -0.15 * wind)
+			lEl, rEl = A(0.5 * wind, 0, 0), A(0.5 * wind, 0, 0)
+			waist = CFrame.new(0, 1.0 * wind * (1 - strike) - 1.9 * strike, 0) * A(0.38 * wind - 0.7 * strike, 0, 0)
+			neck = A(0.3 * wind - 0.3 * strike, 0, 0)
+			lKnee, rKnee = A(-0.3 * wind - 1.0 * strike, 0, 0), A(-0.3 * wind - 1.0 * strike, 0, 0)
+			lHip, rHip = A(0.2 * wind + 0.7 * strike, 0, -0.2 * strike), A(0.2 * wind + 0.7 * strike, 0, 0.2 * strike)
+			crest = CFrame.new(0, -0.6 * strike, 0) * A(0.25 * strike, 0, 0)
 		elseif pose == "Swipe" then
 			rSh = A(1.5 * wind + 1.2 * strike, 0, 1.2 * wind - 0.3 * strike)
 			lSh = A(0.6 * strike, 0, -0.5 * strike)
 			waist = A(-0.15 * strike, 0.7 * wind - 0.9 * strike, 0)
 			rEl = A(0.3 * wind, 0, 0)
+		elseif pose == "Roar" and id == "PyrocladCrusher" then
+			-- Brusttrommeln: Fäuste schlagen abwechselnd auf die Brust, Kopf nach hinten, Vulkan spuckt
+			local beat = sin(t * 14)
+			waist = A(0.35 * k * 0.7, 0, sin(t * 7) * 0.06 * strike)
+			neck = A(0.45 * k * 0.6 + sin(t * 30) * 0.03 * strike, 0, 0)
+			lSh = A(1.3 * k * 0.6 + max(0, beat) * 0.5 * strike, 0, 0.5 * k * 0.5)
+			rSh = A(1.3 * k * 0.6 + max(0, -beat) * 0.5 * strike, 0, -0.5 * k * 0.5)
+			lEl, rEl = A(1.7 * k * 0.6, 0, 0), A(1.7 * k * 0.6, 0, 0)
+			crest = CFrame.new(0, abs(beat) * 0.4 * strike, 0) * A(beat * 0.08 * strike, 0, 0)
+			jaw = A(0.5 * k * 0.6, 0, 0)
 		elseif pose == "Roar" then
+			-- Kriegsschrei: Arme weit auseinander, Brust raus, Drachenmaul offen
 			waist = A(0.3 * (wind + strike * 0.6), 0, 0)
-			neck = A(0.5 * (wind + strike) + sin(t * 30) * 0.03 * strike, 0, 0)
-			lSh = A(0.6 * wind, 0, -1.4 * (wind + strike * 0.8))
-			rSh = A(0.6 * wind, 0, 1.4 * (wind + strike * 0.8))
-			lEl, rEl = A(1.0 * wind, 0, 0), A(1.0 * wind, 0, 0)
+			neck = A(0.5 * (wind + strike) * 0.7 + sin(t * 30) * 0.03 * strike, 0, 0)
+			lSh = A(0.7 * wind, 0, -1.5 * (wind + strike * 0.8))
+			rSh = A(0.7 * wind, 0, 1.5 * (wind + strike * 0.8))
+			lEl, rEl = A(1.1 * wind, 0, 0), A(1.1 * wind, 0, 0)
+			jaw = A(0.7 * k * 0.6, 0, 0)
 		elseif pose == "Cast" then
-			local tremble = sin(t * 40) * 0.05 * (wind + strike)
-			lSh = A(2.2 * (wind + strike) + tremble, 0, -0.4)
-			rSh = A(2.2 * (wind + strike) - tremble, 0, 0.4)
+			local tremble = sin(t * 40) * 0.05 * k
+			lSh = A(2.2 * k + tremble, 0, -0.4)
+			rSh = A(2.2 * k - tremble, 0, 0.4)
 			waist = A(0.15 * wind, 0, 0)
 			neck = A(0.35 * wind, 0, 0)
 		elseif pose == "Charge" then
-			-- Ansturm: tief geduckt, Schultern voran, schnelle Laufbewegung (auch wenn der Server die Wurzel schiebt)
+			-- Ansturm: tief geduckt, Schultern voran, schnelle Laufbeine (auch wenn der Server die Wurzel schiebt)
 			local run = sin(t * 13)
-			local k = wind * 0.6 + strike
-			waist = CFrame.new(0, -0.6 * wind - abs(run) * 0.3 * strike, 0) * A(-0.35 * wind - 0.5 * strike, run * 0.1 * strike, 0)
-			lSh, rSh = A(-0.9 * wind + run * 0.9 * strike, 0, -0.35), A(-0.9 * wind - run * 0.9 * strike, 0, 0.35)
-			lEl, rEl = A(0.9, 0, 0), A(0.9, 0, 0)
-			lHip, rHip = A(0.3 * wind + run * 0.9 * strike, 0, 0), A(0.3 * wind - run * 0.9 * strike, 0, 0)
-			lKnee, rKnee = A(-0.5 * wind - max(0, -run) * 1.2 * k, 0, 0), A(-0.5 * wind - max(0, run) * 1.2 * k, 0, 0)
-			neck = A(-0.3 * wind + 0.25 * strike, 0, 0)
+			local kk = wind * 0.5 + strike
+			local gorilla = id == "PyrocladCrusher"
+			waist = CFrame.new(0, -0.7 * wind - abs(run) * 0.35 * strike, 0) * A(-0.4 * wind - (gorilla and 0.65 or 0.45) * strike, run * 0.12 * strike, 0)
+			if gorilla then
+				-- Fäuste pumpen wie ein Gorilla nach vorn
+				lSh, rSh = A(-0.6 * wind + (0.9 + run * 0.9) * strike, 0, -0.25), A(-0.6 * wind + (0.9 - run * 0.9) * strike, 0, 0.25)
+				lEl, rEl = A(0.5, 0, 0), A(0.5, 0, 0)
+			else
+				lSh, rSh = A(-0.9 * wind + run * 0.9 * strike, 0, -0.35), A(-0.9 * wind - run * 0.9 * strike, 0, 0.35)
+				lEl, rEl = A(1.0, 0, 0), A(1.0, 0, 0)
+			end
+			lHip, rHip = A(0.3 * wind + run * 1.0 * strike, 0, 0), A(0.3 * wind - run * 1.0 * strike, 0, 0)
+			lKnee, rKnee = A(-0.5 * wind - max(0, -run) * 1.3 * kk, 0, 0), A(-0.5 * wind - max(0, run) * 1.3 * kk, 0, 0)
+			neck = A(-0.3 * wind + 0.3 * strike, 0, 0)
+			crest = CFrame.new(0, abs(run) * 0.3 * strike, 0) * A(-0.2 * strike, 0, run * 0.1 * strike)
 		elseif pose == "Punch" then
-			-- rechte Faust holt aus und stößt nach vorn, Oberkörper dreht mit
 			rSh = A(0.4 * wind + 1.7 * strike, 0, 0.5 * wind)
 			rEl = A(1.4 * wind - 1.2 * strike, 0, 0)
 			lSh = A(-0.5 * strike, 0, -0.3)
 			waist = A(-0.12 * strike, 0.6 * wind - 0.7 * strike, 0)
+		elseif pose == "Breath" and id == "QuetzalstoneWarden" then
+			-- Drachenstrahl: Schulter mit Drachenkopf nach vorn drehen, Kiefer weit auf, Körper stemmt sich gegen den Rückstoß
+			waist = CFrame.new(0, -0.4 * k * 0.5, 0) * A(0.1 * wind - 0.12 * strike, 0.55 * wind + 0.35 * strike, 0)
+			rSh = A(0.5 * wind + 0.3 * strike + sin(t * 25) * 0.03 * strike, 0, 0.3 * k * 0.5)
+			lSh = A(-0.4 * k * 0.5, 0, -0.6 * k * 0.5)
+			lEl, rEl = A(0.9, 0, 0), A(0.5, 0, 0)
+			neck = A(0.1 * wind, -0.4 * wind - 0.3 * strike, 0)
+			lKnee, rKnee = A(-0.5 * k * 0.5, 0, 0), A(-0.5 * k * 0.5, 0, 0)
+			lHip, rHip = A(-0.35 * strike, 0, -0.1), A(0.5 * strike, 0, 0.1)
+			jaw = A(0.9 * k * 0.6, 0, 0)
 		elseif pose == "Breath" then
-			-- Luft holen (zurücklehnen), dann nach vorn speien
-			waist = A(0.32 * wind - 0.22 * strike, 0.18 * (wind + strike), 0)
-			neck = A(0.4 * wind - 0.3 * strike, 0, 0)
-			lSh = A(0.4 * wind, 0, -0.9 * (wind + strike))
-			rSh = A(0.4 * wind, 0, 0.9 * (wind + strike))
+			-- Magma-Atem: tief Luft holen (zurücklehnen, Arme auseinander), dann nach vorn speien
+			waist = A(0.35 * wind - 0.28 * strike, 0.12 * (wind + strike), 0)
+			neck = A(0.45 * wind - 0.35 * strike + sin(t * 28) * 0.025 * strike, 0, 0)
+			lSh = A(0.4 * wind - 0.3 * strike, 0, -0.9 * k * 0.6)
+			rSh = A(0.4 * wind - 0.3 * strike, 0, 0.9 * k * 0.6)
 			lEl, rEl = A(0.8, 0, 0), A(0.8, 0, 0)
+			lKnee, rKnee = A(-0.4 * strike, 0, 0), A(-0.4 * strike, 0, 0)
+			jaw = A(0.6 * strike, 0, 0)
 		elseif pose == "Leap" then
 			waist = CFrame.new(0, -1.8 * wind + 1 * strike, 0) * A(-0.3 * wind, 0, 0)
 			lKnee, rKnee = A(-1.2 * wind, 0, 0), A(-1.2 * wind, 0, 0)
@@ -256,6 +351,8 @@ function ProceduralAnimator:_biped(p, t, w, state, pose, wind, strike, alpha, gi
 	self:_set("RShoulder", rSh, alpha)
 	self:_set("LElbow", lEl, alpha)
 	self:_set("RElbow", rEl, alpha)
+	self:_set("Crest", crest, alpha)
+	self:_set("DragonJaw", jaw, alpha)
 end
 
 function ProceduralAnimator:_quad(p, t, w, state, pose, wind, strike, alpha)
@@ -370,9 +467,13 @@ function ProceduralAnimator:_floating(p, t, w, state, pose, wind, strike, alpha)
 		alpha *= 0.25
 	elseif wind > 0 or strike > 0 then
 		if pose == "Slam" then
-			lSh = A(2.7 * wind + 0.9 * strike, 0, -0.2)
-			rSh = A(2.7 * wind + 0.9 * strike, 0, 0.2)
-			waist = CFrame.new(0, bob + 2 * wind - 2.5 * strike, 0) * A(0.25 * wind - 0.4 * strike, 0, 0)
+			-- Sandsturm-Schockwelle: Fäuste hoch sammeln, dann mit ausgestreckten Armen um die eigene Achse wirbeln
+			local spin = strike > 0.35 and ((t * 11) % (math.pi * 2)) or 0
+			lSh = A(2.4 * wind + 0.2 * strike, 0, -0.3 * wind - 1.35 * strike)
+			rSh = A(2.4 * wind + 0.2 * strike, 0, 0.3 * wind + 1.35 * strike)
+			lEl, rEl = A(1.2 * wind, 0, 0), A(1.2 * wind, 0, 0)
+			waist = CFrame.new(0, bob + 1.6 * wind - 1.2 * strike, 0) * A(0.25 * wind - 0.1 * strike, spin, 0)
+			neck = A(0.3 * wind - 0.1 * strike, 0, 0)
 		elseif pose == "Roar" or pose == "Cast" then
 			lSh = A(1.6 * (wind + strike), 0, -1.0 * wind)
 			rSh = A(1.6 * (wind + strike), 0, 1.0 * wind)
