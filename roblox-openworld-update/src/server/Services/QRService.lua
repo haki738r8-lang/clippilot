@@ -45,15 +45,68 @@ local function buildPlaque(id: number, pos: Vector3, lookAt: Vector3, biomeName:
 		flatLook = pos + Vector3.new(0, 0, -1)
 	end
 	local base = CFrame.lookAt(pos, flatLook)
-	local stone = Color3.fromRGB(96, 90, 104)
-	part({ Name = "Sockel", Size = Vector3.new(8, 1.2, 3), CFrame = base * CFrame.new(0, 0.6, 0), Color = stone, Material = Enum.Material.Slate }, m)
-	for side = -1, 1, 2 do
-		part({ Name = "Pfosten", Size = Vector3.new(0.8, 9, 0.8), CFrame = base * CFrame.new(side * 3.3, 5, 0), Color = Color3.fromRGB(70, 52, 40), Material = Enum.Material.Wood }, m)
-		part({ Name = "Kappe", Size = Vector3.new(1.2, 0.6, 1.2), CFrame = base * CFrame.new(side * 3.3, 9.7, 0), Color = Color3.fromRGB(255, 200, 70), Material = Enum.Material.Neon }, m)
+	-- OpenWorldUpdate: Runen-Schrein statt Holzschild – Stufensockel, Säulen mit Goldkapitell und Runenbändern,
+	-- Bogen mit Juwel, goldener Rahmen mit Eckornamenten, schwebender Kristall, Leuchtring am Boden
+	local STEIN, STEIN2, GOLD, RUNE = Color3.fromRGB(88, 84, 100), Color3.fromRGB(120, 116, 134), Color3.fromRGB(240, 196, 80), Color3.fromRGB(120, 230, 255)
+	local function deko(props)
+		props.CanCollide = false
+		props.CanQuery = false
+		props.CastShadow = false
+		return part(props, m)
 	end
-	local board = part({ Name = "QRTafel", Size = Vector3.new(6, 6, 0.4), CFrame = base * CFrame.new(0, 5.6, 0), Color = Color3.new(1, 1, 1) }, m)
+	part({ Name = "Sockel", Size = Vector3.new(10, 0.8, 5), CFrame = base * CFrame.new(0, 0.4, 0), Color = STEIN, Material = Enum.Material.Slate }, m)
+	part({ Name = "Sockel", Size = Vector3.new(8.6, 0.7, 4), CFrame = base * CFrame.new(0, 1.15, 0), Color = STEIN2, Material = Enum.Material.Slate }, m)
+	deko({ Name = "Kante", Size = Vector3.new(8.8, 0.14, 4.2), CFrame = base * CFrame.new(0, 1.52, 0), Color = GOLD, Material = Enum.Material.Metal })
+	for side = -1, 1, 2 do
+		local x = side * 3.6
+		part({ Name = "Pfosten", Size = Vector3.new(1.2, 8.4, 1.2), CFrame = base * CFrame.new(x, 5.7, 0), Color = STEIN2, Material = Enum.Material.Slate }, m)
+		deko({ Name = "Fuss", Size = Vector3.new(1.7, 0.6, 1.7), CFrame = base * CFrame.new(x, 1.8, 0), Color = STEIN, Material = Enum.Material.Slate })
+		deko({ Name = "Kapitell", Size = Vector3.new(1.8, 0.5, 1.8), CFrame = base * CFrame.new(x, 10.0, 0), Color = GOLD, Material = Enum.Material.Metal })
+		for k = 0, 2 do
+			deko({ Name = "Runenband", Size = Vector3.new(1.3, 0.16, 1.3), CFrame = base * CFrame.new(x, 3.4 + k * 2.2, 0), Color = RUNE, Material = Enum.Material.Neon })
+		end
+		deko({ Name = "Rune", Size = Vector3.new(0.5, 0.5, 0.1), CFrame = base * CFrame.new(x, 6.6, -0.62) * CFrame.Angles(0, 0, math.rad(45)), Color = RUNE, Material = Enum.Material.Neon })
+	end
+	-- Bogen oben (Stufen) + Juwel
+	part({ Name = "Bogen", Size = Vector3.new(9, 0.8, 1.6), CFrame = base * CFrame.new(0, 10.6, 0), Color = STEIN2, Material = Enum.Material.Slate }, m)
+	deko({ Name = "Bogen", Size = Vector3.new(6.4, 0.7, 1.4), CFrame = base * CFrame.new(0, 11.35, 0), Color = STEIN, Material = Enum.Material.Slate })
+	deko({ Name = "Bogen", Size = Vector3.new(3.4, 0.6, 1.2), CFrame = base * CFrame.new(0, 12.0, 0), Color = STEIN2, Material = Enum.Material.Slate })
+	deko({ Name = "Goldleiste", Size = Vector3.new(9.1, 0.14, 1.7), CFrame = base * CFrame.new(0, 10.24, 0), Color = GOLD, Material = Enum.Material.Metal })
+	deko({ Name = "Juwel", Size = Vector3.new(0.9, 0.9, 0.3), CFrame = base * CFrame.new(0, 11.4, -0.75) * CFrame.Angles(0, 0, math.rad(45)), Color = RUNE, Material = Enum.Material.Neon })
+	deko({ Name = "Fassung", Size = Vector3.new(1.3, 1.3, 0.2), CFrame = base * CFrame.new(0, 11.4, -0.66) * CFrame.Angles(0, 0, math.rad(45)), Color = GOLD, Material = Enum.Material.Metal })
+	local board = part({ Name = "QRTafel", Size = Vector3.new(5.6, 5.6, 0.4), CFrame = base * CFrame.new(0, 5.9, 0), Color = Color3.new(1, 1, 1) }, m)
 	board:SetAttribute("QRId", id)
-	part({ Name = "Rahmen", Size = Vector3.new(6.6, 6.6, 0.3), CFrame = base * CFrame.new(0, 5.6, 0.1), Color = Color3.fromRGB(40, 34, 52) }, m)
+	part({ Name = "Rahmen", Size = Vector3.new(6.4, 6.4, 0.34), CFrame = base * CFrame.new(0, 5.9, 0.06), Color = Color3.fromRGB(34, 28, 46) }, m)
+	-- goldener Rahmen + Eckornamente (vorne und hinten)
+	for _, z in ipairs({ -0.22, 0.22 }) do
+		for _, sy in ipairs({ -1, 1 }) do
+			deko({ Name = "Goldrahmen", Size = Vector3.new(6.5, 0.22, 0.12), CFrame = base * CFrame.new(0, 5.9 + sy * 3.12, z), Color = GOLD, Material = Enum.Material.Metal })
+			deko({ Name = "Goldrahmen", Size = Vector3.new(0.22, 6.5, 0.12), CFrame = base * CFrame.new(sy * 3.12, 5.9, z), Color = GOLD, Material = Enum.Material.Metal })
+			for _, sx in ipairs({ -1, 1 }) do
+				deko({ Name = "Ecke", Size = Vector3.new(0.55, 0.55, 0.14), CFrame = base * CFrame.new(sx * 3.12, 5.9 + sy * 3.12, z) * CFrame.Angles(0, 0, math.rad(45)), Color = RUNE, Material = Enum.Material.Neon })
+			end
+		end
+	end
+	-- schwebender Kristall ueber dem Bogen (dreht sich clientseitig nicht: einfach schraeg gestellt + Leuchten)
+	local kristall = deko({ Name = "Kristall", Size = Vector3.new(0.9, 1.8, 0.9), CFrame = base * CFrame.new(0, 13.8, 0) * CFrame.Angles(0, math.rad(45), 0), Color = RUNE, Material = Enum.Material.Neon })
+	kristall.Transparency = 0.15
+	deko({ Name = "KristallSpitze", Size = Vector3.new(0.6, 0.6, 0.6), CFrame = base * CFrame.new(0, 14.9, 0) * CFrame.Angles(math.rad(45), 0, math.rad(45)), Color = Color3.new(1, 1, 1), Material = Enum.Material.Neon })
+	local kl = Instance.new("PointLight"); kl.Color = RUNE; kl.Range = 16; kl.Brightness = 1.5; kl.Parent = kristall
+	local att = Instance.new("Attachment"); att.Parent = kristall
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = ColorSequence.new(RUNE, GOLD)
+	pe.LightEmission = 1
+	pe.Rate = 6
+	pe.Lifetime = NumberRange.new(1.5, 2.5)
+	pe.Speed = NumberRange.new(0.5, 1.5)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 0) })
+	pe.Parent = att
+	-- Leuchtring am Boden
+	local ring = deko({ Name = "Leuchtring", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.1, 13, 13), CFrame = base * CFrame.new(0, 0.06, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = RUNE, Material = Enum.Material.Neon })
+	ring.Transparency = 0.7
+	deko({ Name = "Leuchtring", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.12, 12, 12), CFrame = base * CFrame.new(0, 0.07, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = STEIN, Material = Enum.Material.Slate })
 	local light = Instance.new("PointLight")
 	light.Range = 14
 	light.Brightness = 1.2
@@ -100,8 +153,8 @@ local function buildPlaque(id: number, pos: Vector3, lookAt: Vector3, biomeName:
 	end
 	-- Schrift über dem Schild
 	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(220, 46)
-	bb.StudsOffset = Vector3.new(0, 5.2, 0)
+	bb.Size = UDim2.fromOffset(240, 52)
+	bb.StudsOffset = Vector3.new(0, 10.6, 0)
 	bb.MaxDistance = 90
 	bb.LightInfluence = 0
 	bb.Parent = board
@@ -112,8 +165,10 @@ local function buildPlaque(id: number, pos: Vector3, lookAt: Vector3, biomeName:
 	t.TextScaled = true
 	t.Text = "QR-CODE  #" .. id .. "\n" .. biomeName
 	t.TextColor3 = Color3.fromRGB(255, 236, 150)
-	t.TextStrokeTransparency = 0.2
+	t.TextStrokeTransparency = 1
 	t.Parent = bb
+	local tst = Instance.new("UIStroke"); tst.Color = Color3.fromRGB(40, 24, 60); tst.Thickness = 2.5; tst.Parent = t
+	local tg = Instance.new("UIGradient"); tg.Rotation = 90; tg.Color = ColorSequence.new(Color3.fromRGB(255, 250, 220), Color3.fromRGB(255, 200, 80)); tg.Parent = t
 
 	m.PrimaryPart = board
 	m.Parent = parent

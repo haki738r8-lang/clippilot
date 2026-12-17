@@ -694,89 +694,202 @@ local function playDefeat(data)
 	if not config or not boss or not boss.Parent then
 		return
 	end
-	withCutscene(4, function(cam, finish)
+	withCutscene(6.6, function(cam, finish)
 		local cf, size = boss:GetBoundingBox()
 		local center = cf.Position
-		local radius = math.max(size.X, size.Z) * 1.3 + 16
-		local t0 = os.clock()
-		local conn
-		conn = RunService.RenderStepped:Connect(function()
-			local t = os.clock() - t0
-			if t > 3.6 or not cutsceneActive then
-				conn:Disconnect()
-				return
-			end
-			local a = t * 0.45
-			cam.CFrame = CFrame.lookAt(center + Vector3.new(math.cos(a) * radius, size.Y * 0.25, math.sin(a) * radius), center)
-		end)
-		task.wait(1.2)
-		-- Zerfall: Teile verblassen, Lichtexplosion
-		VFX.Flash(Color3.new(1, 1, 1), 1.6, 1)
-		VFX.Pillar(center - Vector3.new(0, size.Y / 2, 0), config.Color, 120, size.X, 2)
-		VFX.Burst(center, { Color = config.Color, Count = 120, Speed = NumberRange.new(20, 60), StartSize = 2.5, Lifetime = 1.8 })
-		VFX.Shake(2.5, 1)
+		local h = size.Y
+		local r = math.max(size.X, size.Z) * 0.9 + 14
+		local look = cf.LookVector
+		look = Vector3.new(look.X, 0, look.Z)
+		look = look.Magnitude > 0.05 and look.Unit or Vector3.new(0, 0, -1)
+		local side = look:Cross(Vector3.yAxis).Unit
+		local fuss = center - Vector3.new(0, h / 2, 0)
+		-- Kamera: Gesicht in Nahaufnahme (Boss bricht zusammen) -> weiter Bogen -> hoch ueber die Truemmer
+		cameraPath(cam, {
+			{ 0, center + look * (r * 0.75) + side * 4 + Vector3.new(0, h * 0.28, 0), center + Vector3.new(0, h * 0.3, 0) },
+			{ 2.0, center + look * (r * 0.95) - side * 6 + Vector3.new(0, h * 0.1, 0), center + Vector3.new(0, h * 0.05, 0) },
+			{ 3.4, center + look * r * 1.1 - side * r * 0.6 + Vector3.new(0, h * 0.35, 0), center },
+			{ 6.2, center + look * r * 1.3 + side * r * 0.4 + Vector3.new(0, h * 0.9, 0), fuss + Vector3.new(0, 3, 0) },
+		}, { 2.1, 2.9 })
+		-- 1) leuchtende Risse ueber den ganzen Koerper (Teile glimmen in Bossfarbe auf)
+		local teile = {}
 		for _, p in ipairs(boss:GetDescendants()) do
-			if p:IsA("BasePart") and p.Transparency < 1 then
-				task.delay(math.random() * 0.8, function()
-					if p.Parent then
-						local start = os.clock()
-						while os.clock() - start < 0.6 and p.Parent do
-							p.LocalTransparencyModifier = (os.clock() - start) / 0.6
-							task.wait()
-						end
-						if p.Parent then
-							p.LocalTransparencyModifier = 1
-						end
+			if p:IsA("BasePart") and p.Transparency < 1 and p.Size.Magnitude > 0.8 then
+				table.insert(teile, p)
+			end
+		end
+		local glanz = {}
+		for i = 1, math.min(#teile, 26) do
+			local p = teile[math.random(1, #teile)]
+			local riss = VFX.Part({ Material = Enum.Material.Neon, Color = config.Color:Lerp(Color3.new(1, 1, 1), 0.35), Transparency = 1,
+				Size = Vector3.new(0.25, math.min(p.Size.Y, 5) * 0.9, 0.25), CFrame = p.CFrame * CFrame.new(0, 0, -p.Size.Z / 2 - 0.05) * CFrame.Angles(0, 0, math.rad(math.random(-40, 40))), Life = 3.2 })
+			task.delay(0.15 + i * 0.04, function()
+				if riss.Parent then
+					UI.Tween(riss, 0.25, { Transparency = 0.05 })
+				end
+			end)
+			table.insert(glanz, riss)
+		end
+		local licht = VFX.Part({ Transparency = 1, Size = Vector3.one, CFrame = CFrame.new(center), Life = 6 })
+		local pl = Instance.new("PointLight")
+		pl.Color = config.Color
+		pl.Range = 40
+		pl.Brightness = 0
+		pl.Parent = licht
+		UI.Tween(pl, 1.8, { Brightness = 4 })
+		task.wait(0.6)
+		VFX.Burst(center, { Color = config.Color, Count = 30, Speed = NumberRange.new(4, 10), StartSize = 1, Lifetime = 1.4 })
+		task.wait(1.5)
+		if not cutsceneActive then
+			return
+		end
+		-- 2) Zerspringen: Teile fliegen als Truemmer auseinander, Schockwellen am Boden
+		for _, p in ipairs(teile) do
+			if p.Parent and math.random() < 0.55 then
+				local c = Instance.new("Part")
+				c.Size = p.Size
+				c.CFrame = p.CFrame
+				c.Color = p.Color
+				c.Material = p.Material
+				c.CanCollide = true
+				c.CanQuery = false
+				c.CanTouch = false
+				c.CastShadow = false
+				c.Anchored = false
+				c.Parent = VFX.Folder()
+				local dir = (p.Position - center)
+				dir = (dir.Magnitude > 0.1 and dir.Unit or Vector3.yAxis)
+				c.AssemblyLinearVelocity = dir * math.random(25, 55) + Vector3.new(0, math.random(25, 50), 0)
+				c.AssemblyAngularVelocity = Vector3.new(math.random(-8, 8), math.random(-8, 8), math.random(-8, 8))
+				task.delay(2.6 + math.random(), function()
+					if c.Parent then
+						UI.Tween(c, 0.6, { Transparency = 1 })
+						task.delay(0.65, function() c:Destroy() end)
 					end
 				end)
 			end
+			p.LocalTransparencyModifier = 1
 		end
-		VFX.Debris(center, { config.Color, config.AccentColor }, 24, 60)
+		for _, g in ipairs(glanz) do
+			if g.Parent then g:Destroy() end
+		end
+		pl.Brightness = 10
+		UI.Tween(pl, 1.5, { Brightness = 0 })
+		VFX.Burst(center, { Color = config.Color, Count = 140, Speed = NumberRange.new(25, 65), StartSize = 2.2, Lifetime = 1.8 })
+		VFX.Burst(center, { Color = UI.Colors.Gold, Count = 80, Speed = NumberRange.new(15, 40), StartSize = 1.2, Lifetime = 2.4 })
+		for k = 0, 2 do
+			task.delay(k * 0.22, function()
+				VFX.Shockwave(fuss + Vector3.new(0, 0.4, 0), k == 1 and UI.Colors.Gold or config.Color, 30 + k * 16, 0.9)
+			end)
+		end
+		VFX.Pillar(fuss, UI.Colors.Gold, 90, 4, 1.6)
+		VFX.Shake(2.2, 0.8)
+		-- 3) Siegertitel
+		task.wait(0.7)
 		local overlay = ClientState.OverlayGui("OpenWorldCutscene", 60)
 		local card = titleCard(overlay, config, "BESIEGT!", UI.Colors.Gold)
-		task.wait(2.2)
+		task.wait(2.6)
 		card:Destroy()
 		finish()
 	end)
 end
 
 ----------------------------------------------------------------------------
--- Beute-Banner
+-- Beute-Banner: Sieger-Fenster mit Lichtstrahlen, Konfetti und hochzaehlenden Belohnungen
 ----------------------------------------------------------------------------
 local function rewardBanner(data)
 	local config = Bosses.ById[data.BossId]
-	task.wait(cutsceneActive and 3 or 0.5)
+	task.wait(0.3)
+	local t0 = os.clock()
+	while cutsceneActive and os.clock() - t0 < 8 do
+		task.wait(0.1)
+	end
 	local gui = ClientState.Gui()
-	local holder, body = UI.Panel({ Size = UDim2.fromOffset(460, (data.Splitter or 0) > 0 and 278 or 230), Position = UDim2.fromScale(0.5, 0.42), Top = Color3.fromRGB(60, 52, 30), Bottom = Color3.fromRGB(30, 26, 16), StrokeColor = UI.Colors.Gold, ZIndex = 40, Parent = gui })
-	UI.Label({ Text = "BOSS BESIEGT", Size = UDim2.new(1, 0, 0, 44), Position = UDim2.fromOffset(0, 12), Color = UI.Colors.Gold, ZIndex = 41, Parent = body, MaxTextSize = 38 })
-	UI.Label({ Text = config and config.Name or "", Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 56), ZIndex = 41, Parent = body, MaxTextSize = 24, Color = config and config.Color or UI.Colors.Text })
+	local farbe = config and config.Color or UI.Colors.Gold
+	local root = UI.New("Frame", { Name = "BossSieg", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 38, Parent = gui })
+	-- dunkler Schleier dahinter (nur leicht)
+	local schleier = UI.New("Frame", { BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 38, Parent = root })
+	UI.Tween(schleier, 0.4, { BackgroundTransparency = 0.45 })
+	-- drehende Lichtstrahlen hinter dem Fenster
+	local strahlen = UI.New("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45), Size = UDim2.fromOffset(10, 10), ZIndex = 39, Parent = root })
+	for i = 1, 8 do
+		-- je ein Strahl quer durch die Mitte (dreht um seine Mitte = Fenstermitte)
+		local st = UI.New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(i % 2 == 0 and 50 or 28, 900), Rotation = i * 22.5, BackgroundColor3 = i % 2 == 0 and UI.Colors.Gold or farbe, BorderSizePixel = 0, ZIndex = 39, Parent = strahlen })
+		UI.New("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.35, 0.5), NumberSequenceKeypoint.new(0.5, 0.3), NumberSequenceKeypoint.new(0.65, 0.5), NumberSequenceKeypoint.new(1, 1) }), Parent = st })
+	end
+	local splitter = (data.Splitter or 0) > 0
+	local holder, body = UI.Panel({ Size = UDim2.fromOffset(470, splitter and 300 or 254), Position = UDim2.fromScale(0.5, 0.45), Top = Color3.fromRGB(70, 56, 24), Bottom = Color3.fromRGB(26, 20, 12), StrokeColor = UI.Colors.Gold, ZIndex = 40, Parent = root })
+	-- Krone oben
+	local krone = UI.New("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, -6), Size = UDim2.fromOffset(64, 64), ZIndex = 44, Parent = body })
+	UI.GlyphIcon("Rank", UI.Colors.Gold, krone, 44)
+	local sieg = UI.Label({ Text = "SIEG!", Size = UDim2.new(1, 0, 0, 50), Position = UDim2.fromOffset(0, 22), Color = Color3.new(1, 1, 1), ZIndex = 41, Parent = body, MaxTextSize = 46, StrokeThickness = 4 })
+	UI.New("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 250, 210), UI.Colors.Gold), Parent = sieg })
+	UI.Label({ Text = (config and config.Name or "") .. " besiegt", Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 72), ZIndex = 41, Parent = body, MaxTextSize = 22, Color = farbe:Lerp(Color3.new(1, 1, 1), 0.25) })
 	local rows = {
-		{ "Coin", UI.Colors.Coins, "+" .. UI.FormatNumber(data.Coins) .. " Münzen" },
-		{ "Gem", UI.Colors.Gems, "+" .. UI.FormatNumber(data.Gems) .. " Edelsteine" },
-		{ "Star", Color3.fromRGB(140, 220, 255), "+" .. UI.FormatNumber(data.XP) .. " XP" },
-		{ "Rank", Color3.fromRGB(200, 150, 255), "+" .. data.RankPoints .. " Rangpunkte" },
+		{ "Coin", UI.Colors.Coins, data.Coins or 0, "Münzen" },
+		{ "Gem", UI.Colors.Gems, data.Gems or 0, "Edelsteine" },
+		{ "Star", Color3.fromRGB(140, 220, 255), data.XP or 0, "XP" },
+		{ "Rank", Color3.fromRGB(200, 150, 255), data.RankPoints or 0, "Rangpunkte" },
 	}
-	if (data.Splitter or 0) > 0 then
-		table.insert(rows, { "Star", Color3.fromRGB(255, 184, 40), "+" .. data.Splitter .. " Sonnensplitter!" })
+	if splitter then
+		table.insert(rows, { "Star", Color3.fromRGB(255, 184, 40), data.Splitter, "Sonnensplitter!" })
 	end
 	for i, r in ipairs(rows) do
 		local col = (i - 1) % 2
 		local row = (i - 1) // 2
-		local cell = UI.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(200, 40), Position = UDim2.fromOffset(24 + col * 212, 96 + row * 48), ZIndex = 41, Parent = body })
-		local ic = UI.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(36, 36), ZIndex = 42, Parent = cell })
+		local cell = UI.New("Frame", { BackgroundColor3 = Color3.fromRGB(20, 16, 10), BackgroundTransparency = 0.35, Size = UDim2.fromOffset(206, 42), Position = UDim2.fromOffset(20 + col * 224, 106 + row * 50), ZIndex = 41, Parent = body })
+		UI.Corner(cell, 12)
+		UI.Stroke(cell, 2, r[2], 0.3)
+		local ic = UI.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(6, 4), ZIndex = 42, Parent = cell })
 		UI.GlyphIcon(r[1], r[2], ic, 42)
-		UI.Label({ Text = r[3], Size = UDim2.new(1, -44, 1, 0), Position = UDim2.fromOffset(44, 0), XAlign = Enum.TextXAlignment.Left, ZIndex = 42, Parent = cell, MaxTextSize = 22 })
+		local lbl = UI.Label({ Text = "+0 " .. r[4], Size = UDim2.new(1, -50, 1, 0), Position = UDim2.fromOffset(46, 0), XAlign = Enum.TextXAlignment.Left, ZIndex = 42, Parent = cell, MaxTextSize = 20 })
 		cell.Visible = false
-		task.delay(0.3 + i * 0.15, function()
+		task.delay(0.35 + i * 0.18, function()
 			cell.Visible = true
 			UI.PopIn(cell, 0.3)
+			-- Zahl zaehlt hoch
+			local ziel = r[3]
+			local a0 = os.clock()
+			while cell.Parent and os.clock() - a0 < 0.8 do
+				local k = (os.clock() - a0) / 0.8
+				k = 1 - (1 - k) ^ 3
+				lbl.Text = "+" .. UI.FormatNumber(math.floor(ziel * k + 0.5)) .. " " .. r[4]
+				task.wait()
+			end
+			if cell.Parent then
+				lbl.Text = "+" .. UI.FormatNumber(ziel) .. " " .. r[4]
+			end
 		end)
 	end
-	UI.Label({ Text = string.format("Dein Schaden: %s (%d %%)", UI.FormatNumber(data.Damage), math.floor(data.Share * 100 + 0.5)), Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 1, -32), ZIndex = 41, Parent = body, MaxTextSize = 18, Color = UI.Colors.TextDim })
-	UI.PopIn(holder, 0.4)
-	task.delay(5.5, function()
+	UI.Label({ Text = string.format("Dein Schaden: %s (%d %%)", UI.FormatNumber(data.Damage or 0), math.floor((data.Share or 0) * 100 + 0.5)), Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 1, -30), ZIndex = 41, Parent = body, MaxTextSize = 17, Color = UI.Colors.TextDim })
+	UI.PopIn(holder, 0.45)
+	-- Konfetti
+	local farben = { UI.Colors.Gold, farbe, Color3.fromRGB(255, 255, 255), Color3.fromRGB(120, 220, 255), Color3.fromRGB(255, 120, 180) }
+	for _ = 1, 70 do
+		local f = UI.New("Frame", { BackgroundColor3 = farben[math.random(1, #farben)], BorderSizePixel = 0, Size = UDim2.fromOffset(math.random(6, 12), math.random(10, 18)), Position = UDim2.new(math.random(), 0, -0.05, 0), Rotation = math.random(0, 360), ZIndex = 45, Parent = root })
+		local dauer = 2.2 + math.random() * 1.6
+		task.delay(math.random() * 0.8, function()
+			if f.Parent then
+				UI.Tween(f, dauer, { Position = UDim2.new(f.Position.X.Scale + (math.random() - 0.5) * 0.2, 0, 1.05, 0), Rotation = f.Rotation + math.random(-540, 540) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			end
+		end)
+	end
+	-- Strahlen drehen
+	local alive = true
+	task.spawn(function()
+		while alive and strahlen.Parent do
+			strahlen.Rotation = (strahlen.Rotation + 0.6) % 360
+			task.wait()
+		end
+	end)
+	task.delay(6.5, function()
+		UI.Tween(schleier, 0.35, { BackgroundTransparency = 1 })
+		for _, st in ipairs(strahlen:GetChildren()) do
+			if st:IsA("GuiObject") then UI.Tween(st, 0.3, { BackgroundTransparency = 1 }) end
+		end
 		UI.PopOut(holder, 0.3, function()
-			holder:Destroy()
+			alive = false
+			root:Destroy()
 		end)
 	end)
 end

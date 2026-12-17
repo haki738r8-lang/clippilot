@@ -152,13 +152,20 @@ local function buildStage(card)
 		props.Parent = folder
 		return VFX.Part(props)
 	end
-	-- Kulisse: Halbschale aus Platten
+	-- Kulisse: tiefschwarzer, geschlossener Raum (nur Karten, Licht und Effekte leuchten heraus)
+	local SCHWARZ = Color3.fromRGB(4, 4, 6)
 	for i = -6, 6 do
 		local a = math.rad(i * 15)
 		local pos = STAGE + Vector3.new(math.sin(a) * 70, 0, -math.cos(a) * 70 + 10)
-		part({ Material = Enum.Material.SmoothPlastic, Color = pal.Space:Lerp(pal.Back, (6 - math.abs(i)) / 18), Size = Vector3.new(19, 140, 1), CFrame = CFrame.lookAt(pos, STAGE + Vector3.new(0, 0, 10)) })
+		part({ Material = Enum.Material.SmoothPlastic, Color = SCHWARZ, Size = Vector3.new(19, 140, 1), CFrame = CFrame.lookAt(pos, STAGE + Vector3.new(0, 0, 10)) })
 	end
-	part({ Material = Enum.Material.SmoothPlastic, Color = pal.Space, Size = Vector3.new(160, 1, 160), CFrame = CFrame.new(STAGE - Vector3.new(0, 7, 0)) })
+	part({ Material = Enum.Material.SmoothPlastic, Color = SCHWARZ, Size = Vector3.new(160, 1, 160), CFrame = CFrame.new(STAGE - Vector3.new(0, 7, 0)) })
+	-- Decke + Rueckwand hinter der Kamera + Seiten: kein Himmel mehr sichtbar
+	part({ Material = Enum.Material.SmoothPlastic, Color = SCHWARZ, Size = Vector3.new(200, 1, 200), CFrame = CFrame.new(STAGE + Vector3.new(0, 70, 0)) })
+	part({ Material = Enum.Material.SmoothPlastic, Color = SCHWARZ, Size = Vector3.new(200, 160, 1), CFrame = CFrame.new(STAGE + Vector3.new(0, 0, 80)) })
+	for _, sx in ipairs({ -1, 1 }) do
+		part({ Material = Enum.Material.SmoothPlastic, Color = SCHWARZ, Size = Vector3.new(1, 160, 200), CFrame = CFrame.new(STAGE + Vector3.new(sx * 90, 0, 0)) })
+	end
 	-- Bodenrunen-Ring
 	for i = 1, 24 do
 		local a = i / 24 * math.pi * 2
@@ -436,7 +443,7 @@ local function runBatch(card, batch: { any }, ui, cam: Camera, stage: Folder, sk
 		-- Spannungsaufbau (länger bei höherer Seltenheit)
 		local charge = 0.25 + tier * 0.22
 		local glowColor = tier >= 3 and rarity.Color or card.Palette.Glow
-		local aura = VFX.Part({ Material = Enum.Material.ForceField, Color = glowColor, Size = CARD_SIZE * Vector3.new(1.4, 1.3, 8), CFrame = focusCF, Transparency = 0.5, Life = charge + 1 })
+		local aura = VFX.Part({ Material = Enum.Material.ForceField, Color = glowColor, Size = CARD_SIZE * Vector3.new(1.25, 1.18, 1.2), CFrame = focusCF * CFrame.new(0, 0, 0.6), Transparency = 0.8, Life = charge + 1 })
 		VFX.Light(aura, glowColor, 16 + tier * 4, 2 + tier, charge + 0.6)
 		VFX.Burst(focusCF.Position, { Color = glowColor, Count = 20 + tier * 10, Speed = NumberRange.new(-12, -6), Spread = Vector2.new(180, 180), Lifetime = charge, StartSize = 0.5, Acceleration = Vector3.zero })
 		local shakeEnd = os.clock() + charge
@@ -474,7 +481,7 @@ local function runBatch(card, batch: { any }, ui, cam: Camera, stage: Folder, sk
 					VFX.Burst(focusCF.Position + off, { Color = k % 2 == 0 and card.Palette.Trim or rarity.Color, Count = 40, Speed = NumberRange.new(10, 20), Lifetime = 1.2, StartSize = 0.5 })
 				end)
 			end
-			VFX.Pillar(focusCF.Position - Vector3.new(0, 8, 0), rarity.Color, 30, 6, 1.4)
+			VFX.Pillar((focusCF * CFrame.new(0, -8, 9)).Position, rarity.Color, 30, 3, 1.4) -- hinter der Karte, schmal: Karte bleibt lesbar
 		end
 		if tier >= 5 then
 			task.delay(0.35, function()
@@ -581,8 +588,18 @@ local function runBatch(card, batch: { any }, ui, cam: Camera, stage: Folder, sk
 end
 
 -- Öffentliche API: spielt die Öffnung ab und kehrt danach zurück
+-- Truhen, die keine kaufbare Karte sind (z. B. Himmelstruhe): eigene Farben, gleiche Aufdeck-Animation
+local SONDER = {
+	Himmel = { Id = "Himmel", Name = "Himmelstruhe", Layout = "Rise", Palette = {
+		Back = Color3.fromRGB(40, 90, 160), BackLight = Color3.fromRGB(170, 225, 255),
+		Trim = Color3.fromRGB(240, 205, 120), Glow = Color3.fromRGB(150, 225, 255), Space = Color3.fromRGB(4, 4, 6) } },
+	Waechter = { Id = "Waechter", Name = "Himmelswächter-Truhe", Layout = "Storm", Palette = {
+		Back = Color3.fromRGB(70, 40, 140), BackLight = Color3.fromRGB(200, 160, 255),
+		Trim = Color3.fromRGB(255, 210, 90), Glow = Color3.fromRGB(255, 220, 120), Space = Color3.fromRGB(4, 4, 6) } },
+}
+
 function CardOpeningController.Play(cardId: string, results: { any })
-	local card = Cards.ById[cardId]
+	local card = Cards.ById[cardId] or SONDER[cardId]
 	if not card or playing or #results == 0 then
 		return
 	end
@@ -610,6 +627,11 @@ function CardOpeningController.Play(cardId: string, results: { any })
 	task.wait(0.32)
 
 	local stage = buildStage(card)
+	-- Dunst/Nebel waehrend der Oeffnung aus, damit der Hintergrund wirklich schwarz ist
+	local Lighting = game:GetService("Lighting")
+	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+	local atmAlt = atm and { atm.Density, atm.Haze, atm.Glare } or nil
+	if atm then atm.Density, atm.Haze, atm.Glare = 0, 0, 0 end
 	cam.CameraType = Enum.CameraType.Scriptable
 	cam.FieldOfView = 55
 	cam.CFrame = CFrame.lookAt(camPos + Vector3.new(0, 6, 10), STAGE)
@@ -637,6 +659,7 @@ function CardOpeningController.Play(cardId: string, results: { any })
 	UI.Tween(fade, 0.25, { BackgroundTransparency = 0 })
 	task.wait(0.27)
 	stage:Destroy()
+	if atm and atmAlt and atm.Parent then atm.Density, atm.Haze, atm.Glare = atmAlt[1], atmAlt[2], atmAlt[3] end
 	cam.CameraType = savedType == Enum.CameraType.Scriptable and Enum.CameraType.Custom or savedType
 	cam.FieldOfView = savedFov
 	if cam.CameraType == Enum.CameraType.Scriptable then

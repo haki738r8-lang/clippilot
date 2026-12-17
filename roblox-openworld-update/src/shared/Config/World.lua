@@ -69,7 +69,7 @@ World.Canyon = {
 World.SkyIslands = {
 	Enabled = true,
 	BaseHeight = -40, -- relativ zum Klippenfuß
-	ChestCooldownHours = 6,
+	ChestCooldownHours = 0.5, -- Himmelstruhen alle 30 Minuten wieder voll
 }
 
 -- Lobby-Teleporter: einheitlicher Stil (Steinportal), unterschiedliche Farben
