@@ -65,8 +65,11 @@ if IS_HOST then
 	G.OpenWorldPvPAnfrage = function(from: Player, to: Player)
 		PvPRequestService.Send(from, to)
 	end
+	local QRService = require(Services.QRService)
+	step("QR-Schatzsuche", QRService.Init)
 	task.spawn(function()
 		HostBridge.WaitForWorld()
+		step("QR-Schilder", QRService.Build)
 		step("Schlucht & Himmelsinseln", require(Services.WorldBuilder).BuildCanyonAndIslands)
 		step("Boss-Arenen (flache Kampfplätze)", require(Services.BossArena).Prepare)
 		step("BossService", BossService.Init)

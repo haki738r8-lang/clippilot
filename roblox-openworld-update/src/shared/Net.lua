@@ -36,6 +36,8 @@ local FUNCTIONS = {
 	"PurchaseCards", -- C->S  (cardId, amount) -> Ergebnisse
 	"ShopPurchase", -- C->S  (itemId) -> ok
 	"GetLeaderboard", -- C->S  Ranked-Bestenliste
+	"QRScan", -- C->S  (qrId) -> ok, Nachricht, Belohnung, gefunden, gesamt
+	"QRStatus", -- C->S  -> gefunden, gesamt
 }
 
 local FOLDER_NAME = "OpenWorldRemotes"
