@@ -12,7 +12,7 @@ local PlayerData = {}
 
 local STORE_NAME = "OpenWorldUpdate_Profiles_v1"
 local SCHEMA_VERSION = 1
-local AUTOSAVE_INTERVAL = 120
+local AUTOSAVE_INTERVAL = 60
 local LOCK_EXPIRE = 1800 -- Sekunden: verwaiste Locks (Server-Crash) werden danach übernommen
 local MAX_RETRIES = 5
 
@@ -142,11 +142,17 @@ local function loadProfile(player: Player)
 	return nil
 end
 
+local noSave = {}
+local dirty = {}
 local function saveProfile(player: Player, release: boolean)
 	local profile = profiles[player]
 	if not profile or not store or studioOffline then
 		return true
 	end
+	if noSave[player] then
+		return false
+	end
+	dirty[player] = nil
 	local jobId = game.JobId ~= "" and game.JobId or "Studio"
 	local snapshot = deepCopy(profile)
 	local ok = withRetries(function()
@@ -178,6 +184,7 @@ end
 function PlayerData.MarkChanged(player: Player)
 	local p = profiles[player]
 	if p then
+		dirty[player] = dirty[player] or os.clock()
 		changedEvent:Fire(player, p)
 	end
 end
@@ -187,9 +194,11 @@ local function onPlayerAdded(player: Player)
 	if not player.Parent then
 		return
 	end
-	if not profile and IS_STUDIO then
-		-- Studio-Test: mit Startprofil weiterspielen statt rauszuwerfen
+	if not profile and (IS_STUDIO or game:GetService("ReplicatedStorage"):FindFirstChild("WeltDaten")) then
+		-- Studio-Test / RunenRift: mit Startprofil weiterspielen statt rauszuwerfen – aber dann NICHT speichern,
+		-- damit kein leeres Profil den echten Spielstand überschreibt
 		profile = deepCopy(DEFAULT_PROFILE)
+		noSave[player] = true
 	end
 	if not profile then
 		player:Kick("Deine Spieldaten konnten nicht geladen werden. Bitte versuche es gleich erneut.")
@@ -204,6 +213,8 @@ local function onPlayerRemoving(player: Player)
 		saveProfile(player, true)
 		profiles[player] = nil
 	end
+	noSave[player] = nil
+	dirty[player] = nil
 end
 
 function PlayerData.Init()
@@ -212,6 +223,18 @@ function PlayerData.Init()
 	for _, p in ipairs(Players:GetPlayers()) do
 		task.spawn(onPlayerAdded, p)
 	end
+	-- Änderungen nach wenigen Sekunden speichern (nicht erst beim nächsten Autosave)
+	task.spawn(function()
+		while true do
+			task.wait(2)
+			for player, since in pairs(dirty) do
+				if profiles[player] and os.clock() - since >= 6 then
+					dirty[player] = nil
+					task.spawn(saveProfile, player, false)
+				end
+			end
+		end
+	end)
 	task.spawn(function()
 		while true do
 			task.wait(AUTOSAVE_INTERVAL)
